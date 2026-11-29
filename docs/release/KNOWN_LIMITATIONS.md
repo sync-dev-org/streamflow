@@ -1,10 +1,45 @@
 # Known limitations
 
-This guide covers **v0.4.398**, the native C++ application. streamflow connects LMS or NDI input to compatible inference and LMS or NDI output through the C++ transport core. LMS supports CDA-VSR and SPANv2; NDI input supports SPANv2 and cannot supply the motion vectors and residuals required by CDA-VSR. Each process handles one stream on one GPU. See the [installation guide](INSTALL.md), [usage reference](USAGE.md), and [checkpoint requirements](ENGINE.md).
+This guide covers the native C++ application in the distribution that contains this guide. The distribution's version is recorded as `version` in `share/streamflow/release.json`; [USAGE.md](USAGE.md) lists the file's location for each distribution. streamflow connects LMS or NDI input to compatible inference and LMS or NDI output through the C++ transport core. LMS supports CDA-VSR and SPANv2; NDI input supports SPANv2 and cannot supply the motion vectors and residuals required by CDA-VSR. Each process handles one stream on one GPU. See the [installation guide](INSTALL.md), [usage reference](USAGE.md), and [checkpoint requirements](ENGINE.md).
 
 ## Measured operation
 
-Measurements apply only to the application version, checkpoint, and conditions stated. None of these observations guarantees performance on other hardware or compatibility of another checkpoint.
+Measurements apply only to the application version, checkpoint, and conditions stated with them. A measurement describes the distribution that contains this guide only when the stated version matches `version` in that distribution's `release.json`. None of these observations guarantees performance on other hardware or compatibility of another checkpoint. The performance, latency, and audio measurements in this guide ran under WSL2. For the native Windows distribution, this guide records only the v0.4.412 component creation and installer checks below; it contains no performance measurement on Windows.
+
+### Native v0.4.412: two RTX A6000 GPUs under WSL2
+
+The measurements used the v0.4.412 native application on a host with two NVIDIA RTX A6000 GPUs under WSL2, with exclusive use of both GPUs and all CPU cores. The pipeline and the sender used one GPU, the LMS receiver used the other GPU, and the NDI receiver ran on the CPU; the sender and receivers ran on the same host. Each run sent 9,000 frames through LMS input, CDA-VSR x2 fp16 from 960x540 to 1920x1080, and NDI or LMS output, with `input.receive_delay_ms: 0` and the default playout delay N = 2 and post buffer capacity M = 5. Each output had a rate run and a run that recorded diagnostic traces.
+
+The checkpoint was `cda-vsr-x2-otf86-it100000.safetensors`. It is not the `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors` checkpoint distributed with v0.4.412, so these results do not describe performance with that checkpoint.
+
+#### Processing and output rates
+
+The output ratio is the observed output send rate divided by the nominal rate; it does not measure receiver arrival rate.
+
+| Output | Thread P processing rate | Thread P frame processing time, median / p90 | Pre buffer / post buffer drops | Output send rate / nominal rate |
+|---|---|---|---|---|
+| NDI | 29.943 fps | 32.61 / 33.43 ms | 5 / 87 | 1.000025 |
+| LMS | 29.947 fps | 32.89 / 33.93 ms | 276 / 79 | 1.000031 |
+
+**Thread P did not reach 29.97 fps with either output.** The cause of the shortfall has not been established. These results do not establish uninterrupted processing at the nominal rate.
+
+#### Sender-to-NDI-receiver latency
+
+Over 135 samples, latency from the sender to the NDI receiver had a minimum of 79.1 ms, a median of 81.9 ms, a p90 of 83.5 ms, and a maximum of 87.9 ms. End-to-end latency for LMS output could not be obtained because the receiver's flashes could not be matched uniquely to the sender's flashes.
+
+#### Audio observations
+
+The tone counts were 135 of 135 in the NDI trace run, 132 of 135 with one short tone in the LMS rate run, and 130 of 135 in the LMS trace run. The cause of the LMS results has not been established, and those runs were not repeated.
+
+#### Images discarded at their selection time
+
+In the trace runs, the output's schedule records counted 142 images with NDI output and 173 images with LMS output that were discarded because their valid interval had expired. All of them occurred before the backlog created at startup had cleared; none occurred in the following approximately 8,500 frames. Thread P's processing of the first frame took 264 ms with NDI output and 9,456 ms with LMS output, and the backlog is read as the result of that long first-frame processing; see the LMS output startup limitation under [Operational limits and unverified scope](#operational-limits-and-unverified-scope).
+
+### Native v0.4.412: distribution checks
+
+- The v0.4.412 deb was installed in a new Ubuntu 24.04 container after registering the NVIDIA apt repository as described in [INSTALL.md](INSTALL.md), with one `apt install`. apt selected TensorRT runtime 11.5.0.63. `streamflow --help`, loading the standard components, and the configuration check passed. GPU operation was not part of this check.
+- The components for LMS input, CDA-VSR or SPANv2, and NDI or LMS output, four combinations in all, were created from the Linux distribution with an NVIDIA RTX 4090 and from the prefix of the Windows zip with an NVIDIA RTX A6000. This guide records no pipeline run, performance, or latency measurement with the v0.4.412 Windows distribution.
+- The v0.4.412 Windows installer was installed, installed again with the same version, and removed on a Windows host. Installation added the system PATH entry, the firewall rule, and the Installed apps registration; installing again did not duplicate them; removal removed them. When TensorRT 11 was not found, the installer stopped with exit code `1`, showing the DLL name and where to obtain it, and left nothing on the host. An automated test of the installer's graphical interface was not run.
 
 ### Native v0.4.398: RTX A6000 under WSL2
 
@@ -41,7 +76,7 @@ Separate rate measurements used `input.receive_delay_ms: 0` without diagnostic t
 
 ## Historical measurements
 
-The following results describe earlier versions and their stated conditions. The Python-runtime results do not validate the native C++ application.
+The following results describe versions earlier than v0.4.398 and their stated conditions. The Python-runtime results do not validate the native C++ application.
 
 ### Native v0.4.396: startup, output, and shutdown
 
@@ -49,7 +84,7 @@ On 2026-11-16, the v0.4.396 deb was installed with apt on WSL2 / Ubuntu 24.04 on
 
 ### Earlier Python runtime: RTX A6000 under WSL2
 
-The following historical connection and performance measurements were made on an NVIDIA RTX A6000 under WSL2. The application versions for these runs are not recorded in this guide; they must not be read as v0.4.398 results.
+The following historical connection and performance measurements were made on an NVIDIA RTX A6000 under WSL2. The application versions for these runs are not recorded in this guide; they must not be read as results of any version of the native C++ application.
 
 - LMS input, CDA-VSR x2 upscaling from 960x540 to 1920x1080, and NDI output ran with a Windows NDI receiver on the same PC. The receiver obtained 2,408 frames at 30000/1001 fps, with no backward or duplicate timecodes.
 - For LMS input and LMS output, a separate receiver process received the same number of frames as the output module's sent periods, without gaps in received frame numbers.
@@ -69,19 +104,19 @@ The cause of the one-frame difference between LMS send periods and received fram
 
 Installation from an earlier Python-based archive was checked on an RTX 5090 (sm 120, 32 GB) under WSL2 with Ubuntu 24.04.5, glibc 2.39, and Windows NVIDIA driver 617.42. The application version of that installation check and the separate test checkout was not recorded in this guide. The engine preparation and short inference check below used **v0.4.169** with the CDA-VSR module version **0.10.2**, on 2026-10-23.
 
-- After installing the required host build packages, the historical installation command installed streamflow and its runtime modules in a fresh CPython 3.12 environment. `streamflow --help` and imports of the LMS, NDI, and CDA-VSR modules passed. This validation did not include SPANv2. It is not an installation procedure for v0.4.398, which requires no Python environment.
+- After installing the required host build packages, the historical installation command installed streamflow and its runtime modules in a fresh CPython 3.12 environment. `streamflow --help` and imports of the LMS, NDI, and CDA-VSR modules passed. This validation did not include SPANv2. It is not an installation procedure for the native C++ application, which requires no Python environment.
 - CuPy reported one visible CUDA device. In a separate repository checkout, 291 CPU tests and 78 GPU tests passed. The GPU tests required explicit `CUDA_VISIBLE_DEVICES=0`; leaving it unset skipped all 78 tests.
 - With an empty TensorRT engine cache and default build settings, preparation of a CDA-VSR x2 fp16 engine for 960x540 input took about 19 seconds using the checkpoint supplied for v0.4.169. Sixty synthetic 960x540 inference frames then produced finite 1920x1080 output, with a median of 10.9 ms per frame.
 - That historical check did not exercise real LMS input/output or NDI output on this GPU. The separate v0.4.396 functional check above does not turn these older engine timings into current performance results. The RTX A6000 results do not establish performance on the RTX 5090.
 
 ## Checkpoint requirements
 
-The deb and archive contain no weights or engines. Receive a compatible checkpoint and `SHA256SUMS` as separate files from your provider and verify the received files as described in [INSTALL.md](INSTALL.md). Running an inference module requires a supported checkpoint, a GPU, and TensorRT.
+The distribution files (the Linux deb and archive, the Windows zip and installer) contain no weights or engines. Receive a compatible checkpoint and `SHA256SUMS` as separate files from your provider and verify the received files as described in [INSTALL.md](INSTALL.md). Running an inference module requires a supported checkpoint, a GPU, and TensorRT.
 
 CDA-VSR accepts a checkpoint trained with luma-range residuals and producer-exported safetensors metadata `cda_vsr.residual_unit=luma-range`. Checkpoints without this metadata are rejected at startup. Format conversion, extracting a weight set, or manually adding metadata does not establish compatible training or replace the producer's export.
 
 The historical CDA-VSR x2 checkpoint associated with v0.4.165,
-`cda-vsr-x2-otf79-it10000.safetensors`, had the following documented training scope. It is a different file from `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors`, used in the v0.4.398 installation example; the following conditions and quality figures must not be attributed to that newer file:
+`cda-vsr-x2-otf79-it10000.safetensors`, had the following documented training scope. It is a different file from `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors`, used in the example in [INSTALL.md](INSTALL.md); the following conditions and quality figures must not be attributed to that newer file:
 
 - The weights are schedule-free averaged weights from iteration 10,000, during
   training. They are not a final model.
@@ -96,10 +131,11 @@ SPANv2 requires a compatible SPANv2 safetensors checkpoint. Other network archit
 
 ## Operational limits and unverified scope
 
-- Image quality has not been evaluated. The v0.4.398 latency and audio observations above cover only the stated same-host CDA-VSR x2 fp16 runs; end-to-end latency for LMS output remains unmeasured. Other hosts, receivers, network paths, models, and checkpoints require separate validation.
-- v0.4.398 is distributed for Linux x86_64 / Ubuntu 24.04 or later, including WSL2. The Windows batch files launch the Linux executable inside WSL2; they do not provide a native Windows executable. The historical measurements have their own validation scopes.
+- Image quality has not been evaluated. The v0.4.412 and v0.4.398 latency and audio observations above cover only the stated same-host CDA-VSR x2 fp16 runs; end-to-end latency for LMS output remains unmeasured.
+- With LMS output, startup can lose the images that arrive during about the first 9 seconds. In the v0.4.412 LMS-output trace run, thread P's processing of the first frame took 9,456 ms, compared with 264 ms with NDI output. Input numbers 1 to 276 are absent from that run's records; they are read as dropped by the pre buffer while thread P waited. The wait is presumed to be the opening of the LMS output module, which streamflow performs after receiving the first frame; this cause has not been confirmed. In that run, images that reached the post buffer after their selection time were then discarded until the backlog cleared. Other hosts, receivers, network paths, models, and checkpoints require separate validation.
+- streamflow is distributed for Linux x86_64 (Ubuntu 24.04 or later, including WSL2) as a deb and an archive, and for Windows x86_64 as a zip and an installer. The native Windows executable is in the Windows zip and installer. The Windows batch files in the Linux deb and archive start the Linux executable inside WSL2. The performance, latency, and audio measurements in this guide do not cover the native Windows executable, and the historical measurements have their own validation scopes.
 - SRT input and output and SDI are not registered in this application. Selecting `input.type: srt` or `output.type: srt` reports that SRT is unsupported and exits before the first frame.
-- The standard native prefix includes LMS, NDI, CDA-VSR and SPANv2. LMS requires glibc 2.39 or later; NDI requires the host Avahi client library (`libavahi-client.so.3`). TensorRT is supplied by the host. Missing selected modules stop startup before the first frame with the component name and companion distribution.
+- The standard native prefix includes LMS, NDI, CDA-VSR and SPANv2 on Linux and Windows. On Linux, LMS requires glibc 2.39 or later, and NDI requires the host Avahi client library (`libavahi-client.so.3`). On Windows, the host supplies the Microsoft Visual C++ Redistributable (x64), and the folder containing the TensorRT DLL required by the distribution must be on PATH. TensorRT is supplied by the host on both platforms. Missing selected modules stop startup before the first frame with the component name and companion distribution.
 - The core and output modules control send cadence, repetition of the last image with silence, audio sample count adjustment, and prefill waits. streamflow's `sent` statistic counts output send periods, including repeats; it does not establish arrival at a receiver.
 - The CLI provides no operator command to exchange its input, output, inference model, or settings during operation. Stop and restart it to apply changes. Each process handles one stream; simultaneous connections to multiple inputs or outputs within a process are not supported.
 - A second stop request can abort outstanding waits while work remains incomplete. Exit statistics describe observations, without guaranteeing completion or receiver delivery.

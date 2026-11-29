@@ -1,6 +1,6 @@
 # streamflow インストールマニュアル
 
-対象バージョン: **0.4.398** / Linux x86_64・Ubuntu・WSL2
+対象: このマニュアルを同梱した streamflow の配布物。第 1〜8 章は Linux x86_64 (Ubuntu・WSL2) の deb と archive、第 9 章は Windows x86_64 の zip と EXE installer を扱います。
 
 Windows x86_64 の zip / EXE installer を使う場合は [Windows への導入](#native-windows)を参照してください。
 
@@ -21,10 +21,12 @@ Windows x86_64 の zip / EXE installer を使う場合は [Windows への導入]
 
 | 受け取るファイル | 用途 |
 |---|---|
-| `streamflow_0.4.398_amd64.deb` | apt で導入する場合に使います |
-| `streamflow-0.4.398-linux_x86_64.tar.gz` | 展開して使う場合に使います |
+| `streamflow_X.Y.Z_amd64.deb` | apt で導入する場合に使います |
+| `streamflow-X.Y.Z-linux_x86_64.tar.gz` | 展開して使う場合に使います |
 | `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors` | CDA-VSR ×2 の checkpoint。deb / archive とは別のファイルです |
 | `SHA256SUMS` | 受け取ったファイルの SHA-256 を照合します |
+
+ファイル名の `X.Y.Z` は配布物の version です。以降のコマンドでは、受け取ったファイルの名前のとおりに入力します。
 
 ### 導入前にファイルを照合する
 
@@ -81,7 +83,7 @@ apt-cache policy libnvinfer11
 受け取った deb のあるディレクトリで実行します。
 
 ```bash
-sudo apt install ./streamflow_0.4.398_amd64.deb
+sudo apt install ./streamflow_X.Y.Z_amd64.deb
 streamflow --help
 ```
 
@@ -107,8 +109,8 @@ checkpoint は同梱されません。設定と checkpoint は操作者が書き
 操作者が書き込める場所で展開します。第 2 章の apt リポジトリの登録後、依存パッケージも導入します。
 
 ```bash
-tar -xzf streamflow-0.4.398-linux_x86_64.tar.gz
-cd streamflow-0.4.398-linux_x86_64
+tar -xzf streamflow-X.Y.Z-linux_x86_64.tar.gz
+cd streamflow-X.Y.Z-linux_x86_64
 sha256sum --check SHA256SUMS
 sudo apt install libnvinfer11 libavahi-client3 libstdc++6 libgcc-s1 zlib1g avahi-daemon
 ./prefix/bin/streamflow --help
@@ -249,7 +251,7 @@ streamflow --help
 cat /opt/streamflow/share/streamflow/release.json
 ```
 
-バージョンは `0.4.398`、実行ファイルは `/opt/streamflow/bin/streamflow` です。archive は展開先で次を実行します。
+表示されるバージョンは受け取った deb のファイル名の version (`X.Y.Z`) と同じで、実行ファイルは `/opt/streamflow/bin/streamflow` です。archive は展開先で次を実行します。
 
 ```bash
 ./prefix/bin/streamflow --help
@@ -270,9 +272,9 @@ sudo apt remove streamflow
 
 `sudo apt purge streamflow` も使用できます。操作者のディレクトリの設定と checkpoint は別に保管します。TensorRT や Avahi をほかのアプリケーションも使う場合は削除しないでください。
 
-archive は停止後に設定と checkpoint を退避し、展開した `streamflow-0.4.398-linux_x86_64` ディレクトリをファイルマネージャーなどで削除します。Windows の batch file の実行パスも不要なら削除・変更します。
+archive は停止後に設定と checkpoint を退避し、展開した `streamflow-X.Y.Z-linux_x86_64` ディレクトリをファイルマネージャーなどで削除します。Windows の batch file の実行パスも不要なら削除・変更します。
 
-engine cache は `$XDG_CACHE_HOME/tensoracle`、未設定なら `~/.cache/tensoracle` にあります。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。checkpoint、入力サイズ、GPU、TensorRT などが変わると、次の起動で engine を作り直す場合があります。
+Linux の engine cache は `$XDG_CACHE_HOME/tensoracle`、未設定なら `~/.cache/tensoracle` にあります。Windows の場所は第 9 章に示します。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。checkpoint、入力サイズ、GPU、TensorRT などが変わると、次の起動で engine を作り直す場合があります。
 
 ## 8. よくある失敗と対処
 
@@ -335,6 +337,8 @@ Get-Content .\SHA256SUMS
 ### EXE の installer を使う
 
 installer はその PC の全 user に導入し、管理者の権限を求めます。既定の導入先は `C:\Program Files\streamflow` です。installer は導入先の `bin` を system の PATH に追加し、`bin\streamflow.exe` の受信を許す Windows Defender Firewall の規則を全 profile に追加します。
+
+導入先には `;` と `"` を使えません。installer は、これらを含む導入先を、導入先の file や system の設定を変更する前に理由を示して拒否します。
 
 管理者の権限を持たない user は zip を使ってください。zip 自体の展開には管理者の権限は要りません。受信を許す firewall の規則は、管理者に追加を依頼してください。
 
@@ -399,6 +403,8 @@ Remove-NetFirewallRule -Name 'streamflow-manual-inbound'
 ### 起動と NDI の通知
 
 [設定例](settings-example.yaml)を操作者のフォルダーに置き、接続値と checkpoint の path を編集して `streamflow --config settings.yaml` で起動します。YAML の model の相対 path は設定ファイルからの相対です。Windows の絶対 path には `C:/Users/.../model.safetensors` のように slash を使えます。`--help` の成功は起動の確認です。GPU の推論や接続の確認は別に行います。[利用方法](USAGE.md)と[既知の制限](KNOWN_LIMITATIONS.md)も参照してください。
+
+Windows の engine cache は `%XDG_CACHE_HOME%\tensoracle`、未設定なら `%USERPROFILE%\.cache\tensoracle` にあります。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。
 
 streamflow は [NDI](https://ndi.video/) の技術を使用します。NDI® is a registered trademark of Vizrt NDI AB. NDI SDK 6.3.2 の Windows の runtime とともに、`pixtreme\transport\ndi\_ndi\Processing.NDI.Lib.Licenses.txt` を同梱します。NDI の利用条件と第三者の通知はこのファイルで確認できます。各部品の license と出どころは `share\streamflow\packages\` にあります。
 

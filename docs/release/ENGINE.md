@@ -1,25 +1,14 @@
 # CDA-VSR and SPANv2 checkpoints and engine cache
 
-This guide describes **v0.4.398**, the native C++ application. The deb and archive contain no model checkpoints, weights, or TensorRT engines. Receive a checkpoint supported by the selected inference module and its `SHA256SUMS` file from your provider, and verify the files as described in [INSTALL.md](INSTALL.md).
+This guide describes the native C++ application in the distribution that contains this guide. The distribution's version and component versions are recorded in `share/streamflow/release.json`; see [Included component versions](#included-component-versions). The Linux deb and archive and the Windows zip and installer contain no model checkpoints, weights, or TensorRT engines. Receive a checkpoint supported by the selected inference module and its `SHA256SUMS` file from your provider, and verify the files as described in [INSTALL.md](INSTALL.md).
 
 Pass the safetensors checkpoint path with `--inference-weights PATH` or set `inference.weights` in YAML. Relative argument paths start at the process's current directory; relative YAML model paths start at the configuration file's directory. Do not supply an engine path. The companion builds missing engines and manages the cache.
 
 ## Included component versions
 
-The v0.4.398 native prefix uses the following component versions. TensorRT remains a host prerequisite; see [INSTALL.md](INSTALL.md).
+Each distribution records its own component versions in `share/streamflow/release.json` inside the native prefix. Read this file to find the versions of the distribution you installed; [USAGE.md](USAGE.md) lists its location for the Linux deb and archive and the Windows installer and zip.
 
-| Component | Version |
-|---|---|
-| pixtreme | 2.27.0 |
-| Transport core | 0.36.0 |
-| LMS input/output | 0.29.2 |
-| NDI output | 0.28.0 |
-| NVDEC | 0.11.2 |
-| NVENC | 0.10.0 |
-| Inference core | 0.26.0 |
-| CDA-VSR | 0.19.0 |
-| SPANv2 | 0.9.0 |
-| tensoracle | 2.6.1 |
+The file is JSON. `version` is the streamflow version and `source_commit` is the source commit it was built from. `packages` lists the packages the prefix is assembled from, each written as `name/version#revision`. `tensorrt_version` is the TensorRT SDK version used for the build. TensorRT itself is not included in the prefix and remains a host prerequisite; see [INSTALL.md](INSTALL.md). The license and origin records of each package are in `share/streamflow/packages/<name>/`.
 
 ## Prepare a CDA-VSR checkpoint
 
@@ -61,16 +50,17 @@ inference:
 
 ## Engine preparation and cache
 
-The standard prefix includes CDA-VSR, SPANv2 and tensoracle. The host supplies TensorRT; see [INSTALL.md](INSTALL.md). Provide a compatible NVIDIA GPU and driver/runtime for CUDA 13. At startup, each companion selects compatible cached engines or builds missing engines from the checkpoint. Engine building takes time and requires the GPU. Checkpoints and engines remain external to the archive.
+The standard prefix includes CDA-VSR, SPANv2 and tensoracle. The host supplies TensorRT; see [INSTALL.md](INSTALL.md). Provide a compatible NVIDIA GPU and driver/runtime for CUDA 13. At startup, each companion selects compatible cached engines or builds missing engines from the checkpoint. Engine building takes time and requires the GPU. Checkpoints and engines remain external to the distribution files.
 
-The cache is located at `$XDG_CACHE_HOME/tensoracle`, or `~/.cache/tensoracle` when `XDG_CACHE_HOME` is unset. A different checkpoint, input size, precision, GPU, or TensorRT environment may require another build. CDA-VSR uses separate engines for initializing temporal state and carrying state forward. streamflow prepares the selected model on `pipeline.cuda_device` (default `0`) and the companion manages missing engines through tensoracle. Keep the cache writable by the account running streamflow; normal operation does not require root.
+On Linux, the cache is located at `$XDG_CACHE_HOME/tensoracle`, or `~/.cache/tensoracle` when `XDG_CACHE_HOME` is unset. On Windows, it is located at `%XDG_CACHE_HOME%\tensoracle`, or `%USERPROFILE%\.cache\tensoracle` when `XDG_CACHE_HOME` is unset. A different checkpoint, input size, precision, GPU, or TensorRT environment may require another build. CDA-VSR uses separate engines for initializing temporal state and carrying state forward. streamflow prepares the selected model on `pipeline.cuda_device` (default `0`) and the companion manages missing engines through tensoracle. Keep the cache writable by the account running streamflow; normal operation does not require root.
 
 `inference.precision` defaults to `fp16`; `fp32` is also accepted. Set both `inference.input_width` and `inference.input_height` to the actual input size to prepare inference before starting input reception. When dimensions are omitted, streamflow determines them from the first frame and prepares inference then. Subsequent frames must match that input size. `output.width` and `output.height` set the final output size independently.
 
 To prepare engines before reception, set both `inference.input_width` and
 `inference.input_height` in the configuration to the actual incoming dimensions,
-then start the native application with `streamflow --config settings.yaml`
-(or `./prefix/bin/streamflow --config settings.yaml` from an archive).
+then start the native application with `streamflow --config settings.yaml`.
+With the Linux archive or the Windows zip, replace `streamflow` with the
+absolute path to `prefix/bin/streamflow` or `bin\streamflow.exe`.
 Startup performs preparation and reports any checkpoint or engine errors. No
 Python environment or separate Python engine-building command is required.
 See [usage](USAGE.md) for configuration and shutdown, and

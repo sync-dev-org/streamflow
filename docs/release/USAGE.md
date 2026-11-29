@@ -1,8 +1,17 @@
 # Using streamflow
 
-This reference describes **v0.4.398**, the native C++ application. streamflow selects an input module, inference, and an output module through command arguments and an optional YAML configuration file. Each process handles one stream on one GPU. The native prefix includes LMS and NDI input/output, CDA-VSR and SPANv2. SRT input/output and SDI are not available in the standard distribution. See the [installation guide](INSTALL.md) for prerequisites and installation, [ENGINE.md](ENGINE.md) for checkpoint requirements, and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the measured scope and operational limitations.
+This reference describes the native C++ application in the distribution that contains this reference. streamflow selects an input module, inference, and an output module through command arguments and an optional YAML configuration file. Each process handles one stream on one GPU. The native prefix includes LMS and NDI input/output, CDA-VSR and SPANv2. SRT input/output and SDI are not available in the standard distribution. See the [installation guide](INSTALL.md) for prerequisites and installation, [ENGINE.md](ENGINE.md) for checkpoint requirements, and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the measured scope and operational limitations.
 
-Obtain the deb or archive, a compatible checkpoint, and `SHA256SUMS` as files from your provider. Verify the received files as described in [INSTALL.md](INSTALL.md). The deb places the application in `/opt/streamflow`, callable as `/usr/bin/streamflow`; the archive provides `prefix/bin/streamflow`. In the commands below, replace `streamflow` with the absolute path to that archive executable when using an archive. Neither form requires a Python environment, uv, or a CUDA Toolkit installation to run. TensorRT and the NVIDIA driver are host prerequisites.
+streamflow is distributed for Linux x86_64 (Ubuntu 24.04 or later, including WSL2) as a deb and an archive, and for Windows x86_64 as a zip and an installer. Obtain one of these distribution files, a compatible checkpoint, and `SHA256SUMS` as files from your provider. Verify the received files as described in [INSTALL.md](INSTALL.md). Each distribution places the executable and records its version as follows:
+
+| Distribution | Executable | Version record |
+|---|---|---|
+| Linux deb | `/opt/streamflow/bin/streamflow`, callable as `/usr/bin/streamflow` | `/opt/streamflow/share/streamflow/release.json` |
+| Linux archive | `prefix/bin/streamflow` in the extracted directory | `prefix/share/streamflow/release.json` in the extracted directory |
+| Windows installer | `bin\streamflow.exe` in the installation folder (by default `C:\Program Files\streamflow`), added to the system PATH | `share\streamflow\release.json` in the installation folder |
+| Windows zip | `bin\streamflow.exe` in the extracted `streamflow-<version>-windows_x86_64` folder | `share\streamflow\release.json` in the extracted folder |
+
+`version` in `release.json` is the version of the installed distribution; [ENGINE.md](ENGINE.md#included-component-versions) describes the other fields. In the commands below, replace `streamflow` with the absolute path to the executable when using the archive or the zip. No form requires a Python environment, uv, or a CUDA Toolkit installation to run. TensorRT and the NVIDIA driver are host prerequisites. A Windows host also requires the Microsoft Visual C++ Redistributable (x64).
 
 ## Startup arguments
 
@@ -40,7 +49,7 @@ Use dotted option keys such as `connection.channel`. Values follow the same YAML
 
 Arguments override the same settings in `--config`, regardless of the location of `--config` in the command. For repeated assignments to the same key, the last argument wins. Omitted settings use the defaults below. Every required setting must come from arguments or the file, including connection settings required by the selected module. All configuration settings can also be supplied through arguments. Copy [settings-example.yaml](settings-example.yaml) to `settings.yaml` for a complete preset, then run `streamflow --config settings.yaml`, or override part of it with `streamflow --config settings.yaml --output-width 1280 --output-height 720`.
 
-The configuration is read at startup. Stop and restart the application to apply edited settings. Windows batch files can also assemble these arguments; see [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl).
+The configuration is read at startup. Stop and restart the application to apply edited settings. The Linux deb and archive also contain Windows batch files that assemble these arguments and start the Linux executable inside WSL2; see [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl).
 
 ## Configuration file
 
@@ -150,7 +159,7 @@ SRT input is not supported by this version of streamflow. Selecting `input.type:
 
 If both `input_width` and `input_height` are specified, streamflow opens the model before starting input reception, reducing the delay to the first output caused by frames accumulating immediately after startup.
 
-streamflow rejects frames whose size differs from the inference input size determined at startup. Obtain the model checkpoint separately; the archive contains no weights or engines. The companion handles engine building and caching. CDA-VSR accepts producer-exported checkpoints trained with luma-range residuals and metadata `cda_vsr.residual_unit=luma-range`; checkpoints without this metadata are rejected at startup. Format conversion or manually adding metadata does not establish compatible training or replace the producer's export. SPANv2 requires a compatible SPANv2 safetensors checkpoint. `inference.weight_prefix` is not accepted for any model. See [ENGINE.md](ENGINE.md) for checkpoint preparation and for cache locations.
+streamflow rejects frames whose size differs from the inference input size determined at startup. Obtain the model checkpoint separately; the distribution files contain no weights or engines. The companion handles engine building and caching. CDA-VSR accepts producer-exported checkpoints trained with luma-range residuals and metadata `cda_vsr.residual_unit=luma-range`; checkpoints without this metadata are rejected at startup. Format conversion or manually adding metadata does not establish compatible training or replace the producer's export. SPANv2 requires a compatible SPANv2 safetensors checkpoint. `inference.weight_prefix` is not accepted for any model. See [ENGINE.md](ENGINE.md) for checkpoint preparation and for cache locations.
 
 There is no operator command to exchange the input, output, or model in a running CLI process. Stop and restart streamflow to use a different selection or settings.
 
@@ -265,7 +274,9 @@ diagnostics:
 
 `path` must be a non-empty string. A relative trace path starts at the process's current directory, including when written in a configuration file. The application opens and truncates the file at startup; its parent directory must exist and be writable. `capacity` must be a positive integer and defaults to `9000`, even when recording is disabled.
 
-Recording retains recent timestamps in bounded input, processing, and output series, overwriting older records when capacity is reached. The processing series retains up to `capacity` recent frames; input and output series can overwrite earlier when there are repeated events within a frame. streamflow writes one JSON document to the trace file after cleanup, with the format name `streamflow.stage_trace`, version `1`, and `CLOCK_MONOTONIC` timestamps in nanoseconds. Standard output remains JSON lines. A second stop request can exit before the trace document is written. A trace write failure is reported on standard error and returns exit code `1`.
+Recording retains recent timestamps in bounded input, processing, and output series, overwriting older records when capacity is reached. The processing series retains up to `capacity` recent frames; input and output series can overwrite earlier when there are repeated events within a frame. streamflow writes one JSON document to the trace file after cleanup, with the format name `streamflow.stage_trace`, version `1`, and `CLOCK_MONOTONIC` timestamps in nanoseconds.
+
+When recording is enabled, NDI and LMS outputs, which select images by receipt time (`receipt_schedule`), also retain the core's playout schedule records, up to `capacity` records each time an output is opened. At that limit the core discards the oldest record and counts the loss. Before closing each output, streamflow takes its records and writes them to the same JSON document as the `exit_schedule` series: one entry per output open, with its `open_index`, the number of `discarded` records, and the records in decision order. Each record holds the image's coordinate and input number, a schedule scope identity, the scheduled time (`scheduled_at_ns`), the end of the image's valid interval (`valid_until_ns`), the decision time (`decided_at_ns`) in nanoseconds of the core's monotonic send clock, and the decision: `SELECTED` when the output selected the image, or `EXPIRED` when its valid interval passed first. Scope identities are numbered within the file (`scope_identity` is `file_local`) and do not identify scopes across runs. Outputs that do not select images by receipt time retain no schedule records. Standard output remains JSON lines. A second stop request can exit before the trace document is written. A trace write failure is reported on standard error and returns exit code `1`.
 
 ## Reading standard output
 

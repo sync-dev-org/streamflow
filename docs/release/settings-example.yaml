@@ -1,10 +1,12 @@
-# Example configuration for the native C++ streamflow v0.4.398: LMS input to NDI output.
-# The deb and archive include LMS and NDI input/output, CDA-VSR, and SPANv2.
+# Example configuration for the native C++ streamflow: LMS input to NDI output.
+# The Linux deb and archive and the Windows zip and installer include LMS and NDI input/output, CDA-VSR, and SPANv2.
 # No Python environment or extras are required. See INSTALL.md for host requirements and installation.
 # The deb installs to /opt/streamflow and provides /usr/bin/streamflow.
-# An archive provides prefix/bin/streamflow; keep the complete prefix layout.
+# The archive provides prefix/bin/streamflow; keep the complete prefix layout.
+# The Windows installer adds bin\streamflow.exe to the system PATH; the Windows zip provides bin\streamflow.exe.
+# The version of your distribution is recorded in share/streamflow/release.json; see USAGE.md.
 # Receive the application, a compatible checkpoint, and SHA256SUMS as files from your provider.
-# Verify the received files as described in INSTALL.md. Neither the deb nor archive contains weights or engines.
+# Verify the received files as described in INSTALL.md. The distribution files contain no weights or engines.
 # See ENGINE.md for checkpoint compatibility and KNOWN_LIMITATIONS.md for the measured scope.
 # Items marked "Required" have no defaults. Replace <...> with actual values.
 # Commented items are optional. Always specify fractions as "numerator/denominator" strings.
