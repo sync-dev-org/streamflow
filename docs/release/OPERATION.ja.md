@@ -6,7 +6,7 @@
 
 Linux で使う場合は、Ubuntu 24.04 以降の Linux x86_64 (WSL2 を含む) と、CUDA 13 に対応する NVIDIA の GPU 一枚と driver を用意します。WSL2 の driver は Windows の側に導入します。streamflow の実行に Python、uv、CUDA Toolkit は要りません。TensorRT は host の物を使います。
 
-操作者は、提供者から deb または archive、使う model の checkpoint、`SHA256SUMS` を file として受け取ります。[INSTALL.md](INSTALL.md) の第 1 章に従い、受け取った配布物と checkpoint の両方を `SHA256SUMS` と照合します。
+操作者は、提供者から deb またはアプリケーションの archive と、同じ Release の `SHA256SUMS` を受け取ります。[INSTALL.md](INSTALL.md) の第 1 章に従い、導入する配布物を `SHA256SUMS` と照合します。
 
 続いて、[INSTALL.md](INSTALL.md) の第 2 章に従い、host の Ubuntu の version に合う NVIDIA の CUDA apt repository を登録します。Ubuntu 24.04 は `ubuntu2404`、Ubuntu 26.04 は `ubuntu2604` の repository を使います。WSL2 でも同じで、`wsl-ubuntu` の repository は TensorRT を持たないので使いません。その後、受け取った deb を次の一回の command で導入します。`X.Y.Z` は受け取った deb の file 名にある version に替えます。
 
@@ -23,11 +23,15 @@ Windows x86_64 で使う場合は、提供者から zip または EXE の instal
 
 ## 重みと設定
 
-重みは配布物 (deb、archive、Windows の zip と installer) に入りません。操作者は、提供者から受け取った CDA-VSR ×2 の safetensors の checkpoint を、受け取った `SHA256SUMS` と照合して使います。SPANv2 には SPANv2 の checkpoint を使います。操作者は checkpoint の中身や metadata を書き換えません。互換性の条件は [ENGINE.md](ENGINE.md) を参照します。
+重みはアプリケーションの配布物に入りません。CDA-VSR ×2 を使う場合、操作者は同じ Release の `cda-vsr-x2.tar.gz` を別途取得し、`SHA256SUMS` と照合します。[INSTALL.md](INSTALL.md) の第 4 章 (Linux) または第 9 章 (Windows) に従って展開し、`inference.weights` に展開先の `cda-vsr-x2` ディレクトリを指定します。
+
+SPANv2 の書き出しは提供者から別途受け取ります。提供者の手順で照合し、圧縮されていれば展開します。どちらの model でも、`weights.safetensors` と `manifest.json` を変更せずに同じディレクトリに保管し、そのディレクトリを指定します。互換性の条件は [ENGINE.md](ENGINE.md) にあります。
 
 操作者は、書込み可能な作業 directory に設定 file と重みを置きます。[settings-example.yaml](settings-example.yaml) をコピーし、LMS の接続先と channel、password、重みの path、入出力の寸法を実際の値に替えます。重みの相対 path は設定 file の directory から解決します。詳しい設定は [USAGE.md](USAGE.md) を参照します。
 
-音声を出力する時は、操作者が `--output-audio-enabled` または `output.audio.enabled: true` を指定します。入力と推論は音声の到着を待たず、出力 module が送信の直前に画に対応する音声を確定します。音声を待つ時間の上限は `output.audio.max_wait_ms` で指定します。省略すると、streamflow は出力を開く時の frame 周期一つ分を ms で渡します (30000/1001 fps なら約 33.367 ms、25 fps なら 40 ms)。入力の周期が変わり出力を開き直す時は、新しい周期に合わせます。明示した値は周期が変わっても保ちます。0 は待たずに送る指定で、上限までに届かなかった音声は無音で埋めます。操作者は 0 以上の有限の数を指定します。負の数や数でない値を指定すると、streamflow は最初の frame の前に止まります。
+音声を出力する時は、操作者が `--output-audio-enabled` または `output.audio.enabled: true` を指定します。`--output-audio-enabled` は値なしで true を表し、`--output-audio-enabled=true` とも書けます。設定 file で音声を有効にしていても、`streamflow --config settings.yaml --output-audio-enabled=false` で無効にできます。`=` の後ろの値は YAML の bool として読み、`off` や `TRUE` も使えます。bool でない値 (`1`、`null`、空の値など) は、streamflow が設定の key を示して終了 code 2 で拒みます。`--output-audio-enabled false` のように値を次の引数へ分ける書き方は受け付けません。
+
+入力と推論は音声の到着を待たず、出力 module が送信の直前に画に対応する音声を確定します。音声を待つ時間の上限は `output.audio.max_wait_ms` で指定します。省略すると、streamflow は出力を開く時の frame 周期一つ分を ms で渡します (30000/1001 fps なら約 33.367 ms、25 fps なら 40 ms)。入力の周期が変わり出力を開き直す時は、新しい周期に合わせます。明示した値は周期が変わっても保ちます。0 は待たずに送る指定で、上限までに届かなかった音声は無音で埋めます。操作者は 0 以上の有限の数を指定します。負の数や数でない値を指定すると、streamflow は最初の frame の前に止まります。
 
 NDI と LMS の出力へ受取の時刻を持つ入力を送る時、core は入力の番号と公称周期、受取の観測から、揺れを均した一つの再生の予定を作ります。操作者は `--output-delay-frames N` または `output.delay_frames: N` で、その予定に加える遅延 D = N × 一周期を選びます。既定は N = 2 です。保管の枚数 M は `--post-buffer-capacity-frames M` または `pipeline.post_buffer_capacity_frames: M` で選び、省略時は N に 3 を足した値になります。M は N 以上で、最後に送った画を含まない待機中の画の容量です。M を増やしても D は変わりません。M < N の時、streamflow は二つの項目と値を示して最初の frame の前に止まります。core は各画の予定から次の番号の予定の直前までを有効な期間とし、今の期間の未送信の画を一枚選んで encode し、送ります。未来の画は残し、有効な期間が終わった画は音声と一緒に捨てます。
 
@@ -46,7 +50,7 @@ input:
     channel: 1
 inference:
   type: cda-vsr
-  weights: models/cda-vsr-x2.safetensors
+  weights: models/cda-vsr-x2
   input_width: 960
   input_height: 540
 output:
@@ -67,7 +71,7 @@ output:
 
 操作者は `receive_delay_ms` に 0 から 2147483647 までの整数を ms 単位で指定できます。引数にも設定 file にも無い時は、streamflow が 120 ms を渡します。NDI SDK は映像と音声に同じ受信 delay を適用し、0 は追加の待ちを無くす指定です。入力 module の受信の側の待ちは、100 ms の遅延の目標に数えません。不正な名前や delay を指定すると、streamflow は項目と値を示し、最初の frame の前に終了 code 2 で止まります。
 
-NDI の入力は motion vector と残差を出さないため、CDA-VSR と組めません。この組み合わせでは、streamflow が入力と推論の名前を示して最初の frame の処理前に止まります。操作者は SPANv2 と、それに対応する checkpoint を選びます。
+NDI の入力は motion vector と残差を出さないため、CDA-VSR と組めません。この組み合わせでは、streamflow が入力と推論の名前を示して最初の frame の処理前に止まります。操作者は SPANv2 と、それに対応する学習の書き出しの directory を選びます。
 
 ```yaml
 input:
@@ -76,7 +80,7 @@ input:
   receive_delay_ms: 120
 inference:
   type: spanv2
-  weights: models/spanv2-x2.safetensors
+  weights: models/spanv2-x2
 output:
   type: ndi
   source_name: streamflow
@@ -88,7 +92,7 @@ output:
 
 ```bash
 streamflow --input-type ndi --input-option "source_name='camera (Studio A)'" \
-  --input-option receive_delay_ms=120 --inference-type spanv2 --inference-weights models/spanv2-x2.safetensors \
+  --input-option receive_delay_ms=120 --inference-type spanv2 --inference-weights models/spanv2-x2 \
   --output-type ndi --output-option source_name=streamflow --output-width 1920 --output-height 1080
 ```
 
@@ -106,7 +110,7 @@ archive の場合は、展開した directory から `./prefix/bin/streamflow --
 
 操作者は設定 file を省いて、[USAGE.md](USAGE.md#startup-arguments) の引数だけでも起動できます。`--config` と引数を併せて渡す時は、引数の値を使います。`--inference-weights` の相対 path は起動時の作業 directory、設定 file の `inference.weights` の相対 path は設定 file の directory から読みます。
 
-Windows から WSL2 の中の Linux の streamflow を起動する時は、deb の `/opt/streamflow/share/streamflow/windows/` または archive の `prefix/share/streamflow/windows/` にある `streamflow-cdavsr.bat` か `streamflow-spanv2.bat` を Windows にコピーして使います。操作者は先頭の `WSL_DISTRO`、`STREAMFLOW_MODEL` (WSL の中の checkpoint の path)、`NDI_NAME` を変え、`streamflow-cdavsr.bat abc-defg 1 120` の形で LMS の ID、channel、receive_delay_ms を渡します。未指定の値は入力を求められ、receive_delay_ms の空欄は 120 ms になります。batch file は LMS → 選んだ model の ×2 → 1920×1080 の NDI と音声の引数を組み立て、WSL の `streamflow` を直接起動します。配置と準備は [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl) にあります。
+Windows から WSL2 の中の Linux の streamflow を起動する時は、deb の `/opt/streamflow/share/streamflow/windows/` または archive の `prefix/share/streamflow/windows/` にある `streamflow-cdavsr.bat` か `streamflow-spanv2.bat` を Windows にコピーして使います。操作者は先頭の `WSL_DISTRO`、`STREAMFLOW_MODEL` (WSL の中の CDA-VSR または SPANv2 の学習の書き出しの directory の絶対 path)、`NDI_NAME` を変え、`streamflow-cdavsr.bat abc-defg 1 120` の形で LMS の ID、channel、receive_delay_ms を渡します。未指定の値は入力を求められ、receive_delay_ms の空欄は 120 ms になります。batch file は LMS → 選んだ model の ×2 → 1920×1080 の NDI と音声の引数を組み立て、WSL の `streamflow` を直接起動します。配置と準備は [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl) にあります。
 
 streamflow は、一行に一つの JSON で進捗、出来事、最後の統計を標準出力に出します。進捗は入力や engine の準備を待つ間も約 0.05 秒ごとに出ます。`sent` は出力 module の送信周期の数で、最後の画の繰り返しも数え、受信側への到達を表しません。最後の `summary` には thread P の処理時間 `frame_ms` (件数、平均、中央値、p90、最大、単位 ms) が出ます。この処理時間は、推論と変換、GPU の完了待ちを含み、送受信を通した遅延ではありません。統計の各項目は [USAGE.md](USAGE.md#reading-standard-output) を参照します。
 

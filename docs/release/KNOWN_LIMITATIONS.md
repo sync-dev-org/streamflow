@@ -111,12 +111,12 @@ Installation from an earlier Python-based archive was checked on an RTX 5090 (sm
 
 ## Checkpoint requirements
 
-The distribution files (the Linux deb and archive, the Windows zip and installer) contain no weights or engines. Receive a compatible checkpoint and `SHA256SUMS` as separate files from your provider and verify the received files as described in [INSTALL.md](INSTALL.md). Running an inference module requires a supported checkpoint, a GPU, and TensorRT.
+The application packages contain no weights or engines. For CDA-VSR x2, verify the separate `cda-vsr-x2.tar.gz` against the Release's `SHA256SUMS`, extract it and set `inference.weights` to the extracted `cda-vsr-x2` directory. For SPANv2, obtain a compatible export separately from the producer. See [INSTALL.md](INSTALL.md). Running an inference module requires a supported checkpoint, a GPU, and TensorRT.
 
-CDA-VSR accepts a checkpoint trained with luma-range residuals and producer-exported safetensors metadata `cda_vsr.residual_unit=luma-range`. Checkpoints without this metadata are rejected at startup. Format conversion, extracting a weight set, or manually adding metadata does not establish compatible training or replace the producer's export.
+CDA-VSR accepts a training export directory with `weights.safetensors` and `manifest.json`. The checkpoint requires training with luma-range residuals and producer-exported safetensors metadata `cda_vsr.residual_unit=luma-range`. Checkpoints without this metadata are rejected at startup. Format conversion, extracting a weight set, or manually adding metadata does not establish compatible training or replace the producer's export.
 
 The historical CDA-VSR x2 checkpoint associated with v0.4.165,
-`cda-vsr-x2-otf79-it10000.safetensors`, had the following documented training scope. It is a different file from `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors`, used in the example in [INSTALL.md](INSTALL.md); the following conditions and quality figures must not be attributed to that newer file:
+`cda-vsr-x2-otf79-it10000.safetensors`, had the following documented training scope. It is a different file from `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors`, distributed with v0.4.412. The following conditions and quality figures apply only to the v0.4.165 checkpoint.
 
 - The weights are schedule-free averaged weights from iteration 10,000, during
   training. They are not a final model.
@@ -127,12 +127,13 @@ The historical CDA-VSR x2 checkpoint associated with v0.4.165,
   mean PSNR 29.612 dB and mean SSIM 0.7539. streamflow has not evaluated image
   quality with this checkpoint.
 
-SPANv2 requires a compatible SPANv2 safetensors checkpoint. Other network architectures, shapes, scales, and weights require validation by the corresponding inference module. See [ENGINE.md](ENGINE.md).
+SPANv2 also requires a compatible training export directory containing `weights.safetensors` and `manifest.json`. Both models reject a single safetensors file path. Other network architectures, shapes, scales, and weights require validation by the corresponding inference module. See [ENGINE.md](ENGINE.md).
 
 ## Operational limits and unverified scope
 
 - Image quality has not been evaluated. The v0.4.412 and v0.4.398 latency and audio observations above cover only the stated same-host CDA-VSR x2 fp16 runs; end-to-end latency for LMS output remains unmeasured.
 - With LMS output, startup can lose the images that arrive during about the first 9 seconds. In the v0.4.412 LMS-output trace run, thread P's processing of the first frame took 9,456 ms, compared with 264 ms with NDI output. Input numbers 1 to 276 are absent from that run's records; they are read as dropped by the pre buffer while thread P waited. The wait is presumed to be the opening of the LMS output module, which streamflow performs after receiving the first frame; this cause has not been confirmed. In that run, images that reached the post buffer after their selection time were then discarded until the backlog cleared. Other hosts, receivers, network paths, models, and checkpoints require separate validation.
+- With LMS output to a receiver on another network, about the first second of output video can fail to arrive after the output opens, without an error from streamflow. The LMS SDK begins delivering video several seconds after its sender starts, and the output waits 9 seconds before sending. In one of eight runs of the LMS module to a host on another network, delivery began about 10 seconds after the sender started. These runs tested the module with Linux SDK 20261023, not the streamflow application.
 - streamflow is distributed for Linux x86_64 (Ubuntu 24.04 or later, including WSL2) as a deb and an archive, and for Windows x86_64 as a zip and an installer. The native Windows executable is in the Windows zip and installer. The Windows batch files in the Linux deb and archive start the Linux executable inside WSL2. The performance, latency, and audio measurements in this guide do not cover the native Windows executable, and the historical measurements have their own validation scopes.
 - SRT input and output and SDI are not registered in this application. Selecting `input.type: srt` or `output.type: srt` reports that SRT is unsupported and exits before the first frame.
 - The standard native prefix includes LMS, NDI, CDA-VSR and SPANv2 on Linux and Windows. On Linux, LMS requires glibc 2.39 or later, and NDI requires the host Avahi client library (`libavahi-client.so.3`). On Windows, the host supplies the Microsoft Visual C++ Redistributable (x64), and the folder containing the TensorRT DLL required by the distribution must be on PATH. TensorRT is supplied by the host on both platforms. Missing selected modules stop startup before the first frame with the component name and companion distribution.

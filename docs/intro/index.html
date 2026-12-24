@@ -440,7 +440,7 @@
         <figure class="fig">
           <svg class="d v-wide" viewBox="0 0 1120 312" role="img" aria-labelledby="f2w-t f2w-d">
             <title id="f2w-t">入力 module から出力 module までの流れ</title>
-            <desc id="f2w-d">入力 module の thread R が受信、decode、色の変換を行い、pre buffer へ入れる。streamflow の thread P が色の変換、CDA-VSR または SPANv2 の推論、出力の大きさへの resize を行い、post buffer へ入れる。出力 module の thread S が一周期に一枚を選び、encode する出力 (LMS) では同じ周期の中で encode して送る。decode で取り出した motion vector と残差は推論へ渡る。</desc>
+            <desc id="f2w-d">入力 module の thread R が受信、decode、色の変換を行い、pre buffer へ入れる。streamflow の thread P が色の変換、CDA-VSR または SPANv2 の推論、出力の大きさへの resize を行い、post buffer へ入れる。出力 module の thread S が一周期に一枚を選び、encode する出力 (LMS) では選んだ画を同じ thread の中で encode してから送る。decode で取り出した motion vector と残差は推論へ渡る。</desc>
             <text class="t-label" x="0" y="20">THREAD R</text>
             <text class="t-label" x="432" y="20">THREAD P</text>
             <text class="t-label" x="892" y="20">THREAD S</text>
@@ -489,14 +489,14 @@
             <rect class="chip" x="912" y="150" width="188" height="34" rx="4"/>
             <text class="t-md" x="928" y="172">encode (LMS)</text>
             <rect class="chip" x="912" y="192" width="188" height="34" rx="4"/>
-            <text class="t-md" x="928" y="214">同じ周期の中で送る</text>
+            <text class="t-md" x="928" y="214">同じ thread で送る</text>
 
             <path class="wire-dash" d="M135 258V296H582V263" marker-end="url(#ah)"/>
             <text class="t-sm t-accent" x="160" y="288">side data: motion vector と残差 → CDA-VSR</text>
           </svg>
           <svg class="d v-narrow" viewBox="0 0 340 810" role="img" aria-labelledby="f2n-t f2n-d">
             <title id="f2n-t">入力 module から出力 module までの流れ</title>
-            <desc id="f2n-d">入力 module の thread R が受信、decode、色の変換を行い、pre buffer へ入れる。streamflow の thread P が色の変換、CDA-VSR または SPANv2 の推論、出力の大きさへの resize を行い、post buffer へ入れる。出力 module の thread S が一周期に一枚を選び、encode する出力 (LMS) では同じ周期の中で encode して送る。decode で取り出した motion vector と残差は推論へ渡る。</desc>
+            <desc id="f2n-d">入力 module の thread R が受信、decode、色の変換を行い、pre buffer へ入れる。streamflow の thread P が色の変換、CDA-VSR または SPANv2 の推論、出力の大きさへの resize を行い、post buffer へ入れる。出力 module の thread S が一周期に一枚を選び、encode する出力 (LMS) では選んだ画を同じ thread の中で encode してから送る。decode で取り出した motion vector と残差は推論へ渡る。</desc>
             <rect class="box" x=".75" y=".75" width="338.5" height="195" rx="8"/>
             <text class="t-lg" x="16" y="28">入力 module</text>
             <text class="t-label" x="324" y="27" text-anchor="end">THREAD R</text>
@@ -546,7 +546,7 @@
             <rect class="chip" x="16" y="730" width="308" height="30" rx="4"/>
             <text class="t-md" x="30" y="750">encode (LMS)</text>
             <rect class="chip" x="16" y="766" width="308" height="30" rx="4"/>
-            <text class="t-md" x="30" y="786">同じ周期の中で送る</text>
+            <text class="t-md" x="30" y="786">同じ thread で送る</text>
           </svg>
           <div class="legend" aria-hidden="true">
             <span><i class="on"></i>streamflow の処理</span>
@@ -1050,7 +1050,7 @@
             <text class="t-code" x="48" y="172">--output-type <tspan class="t-code-acc">ndi</tspan></text>
             <text class="t-code" x="48" y="202">--inference-type <tspan class="t-code-acc">cda-vsr</tspan></text>
             <text class="t-code" x="48" y="232">--inference-weights</text>
-            <text class="t-code" x="66" y="260">./weights.safetensors</text>
+            <text class="t-code" x="66" y="260">./models/cda-vsr-x2</text>
 
             <path class="wire" d="M390 178H464" marker-end="url(#ah)"/>
             <text class="t-sm t-muted" x="427" y="166" text-anchor="middle">名前で探す</text>
@@ -1099,7 +1099,7 @@
             <text class="t-code" x="32" y="88">--output-type <tspan class="t-code-acc">ndi</tspan></text>
             <text class="t-code" x="32" y="116">--inference-type <tspan class="t-code-acc">cda-vsr</tspan></text>
             <text class="t-code" x="32" y="144">--inference-weights</text>
-            <text class="t-code" x="50" y="170">./weights.safetensors</text>
+            <text class="t-code" x="50" y="170">./models/cda-vsr-x2</text>
             <path class="wire" d="M170 188V214" marker-end="url(#ah)"/>
             <text class="t-sm t-muted" x="182" y="206">名前で探す</text>
 
@@ -1166,7 +1166,7 @@
           <ol class="steps">
             <li><h3>host を用意する</h3><p>Ubuntu 24.04 以降の Linux x86_64 (WSL2 を含む) に NVIDIA の driver を入れ、NVIDIA の CUDA の apt repository を登録します。WSL2 では driver を Windows の側に入れます。CUDA Toolkit は要りません。</p></li>
             <li><h3>配布物を導入する</h3><p>受け取った deb を apt で導入すると、prefix が <code>/opt/streamflow</code> に入り、<code>streamflow</code> の command で呼べます。apt は TensorRT の runtime と、NDI が使う Avahi を一緒に入れます。archive は展開した directory のまま使え、TensorRT は host に入れておきます。</p></li>
-            <li><h3>重みを用意する</h3><p>CDA-VSR または SPANv2 の checkpoint (safetensors) を、配布物とは別に受け取ります。指定するのは checkpoint の path だけで、TensorRT の engine は部品が初回に作って cache します。</p></li>
+            <li><h3>重みを用意する</h3><p>使う model (CDA-VSR または SPANv2) の学習の書き出しの directory (<code>weights.safetensors</code> と <code>manifest.json</code>) を、配布物とは別に受け取ります。どちらの model でも、重みにはこの directory の path を指定します。TensorRT の engine は部品が初回に作って cache します。</p></li>
             <li><h3>引数で起動する</h3><p>部品の名前と出力の大きさを引数で選んで起動します。部品ごとの設定は <code>--input-option</code> のように key と値の組で渡します。よく使う組み合わせは YAML の設定 file に保存し、<code>--config</code> で preset のように使い分けられます。同じ項目は引数の値を使います。</p></li>
             <li><h3>動きを見る</h3><p>運転中は進捗と動作の状況を、一行に一つの JSON で標準出力に出し、終了時に統計を出します。統計には、thread P が frame 一枚を処理した時間の件数、平均、中央値、p90、最大が入ります。</p></li>
           </ol>
@@ -1184,7 +1184,7 @@
     --input-type <span class="v">lms</span> \
     --input-option connection.channel=1 \
     --inference-type <span class="v">cda-vsr</span> \
-    --inference-weights ./weights.safetensors \
+    --inference-weights ./models/cda-vsr-x2 \
     --output-type <span class="v">ndi</span> \
     --output-width 1920 --output-height 1080 --output-audio-enabled</code></pre>
             </div>

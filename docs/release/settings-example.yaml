@@ -5,12 +5,21 @@
 # The archive provides prefix/bin/streamflow; keep the complete prefix layout.
 # The Windows installer adds bin\streamflow.exe to the system PATH; the Windows zip provides bin\streamflow.exe.
 # The version of your distribution is recorded in share/streamflow/release.json; see USAGE.md.
-# Receive the application, a compatible checkpoint, and SHA256SUMS as files from your provider.
+# Receive the application, a compatible training export, and SHA256SUMS from your provider.
 # Verify the received files as described in INSTALL.md. The distribution files contain no weights or engines.
 # See ENGINE.md for checkpoint compatibility and KNOWN_LIMITATIONS.md for the measured scope.
 # Items marked "Required" have no defaults. Replace <...> with actual values.
 # Commented items are optional. Always specify fractions as "numerator/denominator" strings.
 # All settings can also be supplied through startup arguments; arguments override this file. See USAGE.md.
+
+# Optional local control. Omit this section to leave control disabled; an empty endpoint is an error.
+# control:
+#   endpoint: /run/user/1000/streamflow/session-a.sock  # Linux: use your actual runtime directory
+#   # Windows instead: endpoint: '\\.\pipe\streamflow-session-a'
+# CLI: --control-endpoint ENDPOINT. Arguments override YAML; changing the endpoint requires a restart.
+# Linux requires an absolute path in a current-user directory with mode 0700.
+# Windows requires the full local pipe name, including the \\.\pipe\ prefix.
+# An existing endpoint is never removed automatically, including stale sockets after forced termination.
 
 pipeline:                         # This entire section is optional
   cuda_device: 0                  # Default: 0. Non-negative integer; CLI: --cuda-device
@@ -47,7 +56,8 @@ input:
 
 inference:
   type: cda-vsr                   # Required. cda-vsr or spanv2
-  weights: "<CDA_VSR_CHECKPOINT_PATH>"  # Required. Relative paths start at this configuration file's directory
+  weights: "<CDA_VSR_EXPORT_DIRECTORY>"  # Required. Relative paths start at this configuration file's directory
+  # Supply the directory containing weights.safetensors and manifest.json.
   # Requires producer-exported metadata cda_vsr.residual_unit=luma-range and training with that residual unit.
   # Checkpoints without this metadata are rejected at startup.
   # Format conversion or manually adding metadata does not establish compatible training.
@@ -58,7 +68,7 @@ inference:
 # To use the included SPANv2 module, replace the inference section.
 # inference:
 #   type: spanv2
-#   weights: "<SPANV2_CHECKPOINT_PATH>"  # Supply a SPANv2 safetensors checkpoint
+#   weights: "<SPANV2_EXPORT_DIRECTORY>"  # Directory containing weights.safetensors and manifest.json
 #   precision: fp16
 #   input_width: 960
 #   input_height: 540
@@ -101,18 +111,20 @@ output:
 #     matrix: BT.709              # Default: BT.709
 #     siting: left         # Default: left
 #     range: legal                # Default: legal
+#   encode:
+#     library: ffmpeg             # nvenc (default) or ffmpeg. FFmpeg needs 8-bit video and dimensions divisible by 8.
 #   encoder:
-#     bitrate_bps: 10000000       # Default: 10000000
+#     bitrate_bps: 10000000       # Default 10000000 bit/s. With abr this is an average target without an upper bound.
 #     gop_frames: 30              # Default: 30
-#     # idr_interval_frames: 30            # Defaults to the value of gop_frames
-#     rate_control: cbr           # cbr (default) or vbr
-#     max_bitrate_bps: 0          # Default: 0
+#     # idr_interval_frames: 30   # Defaults to gop_frames. FFmpeg requires equal intervals.
+#     rate_control: abr           # FFmpeg requires abr. NVENC accepts cbr (default) or vbr.
+#     max_bitrate_bps: 0          # Use 0 (default) for cbr and abr. For vbr use at least bitrate_bps.
 #   conversion:
 #     allow_colorspace: true      # Default: true
 #     allow_gamma: true           # Default: true
 #     allow_matrix: true          # Default: true
 
-# LMS output uses connection / video / encoder / conversion mappings.
+# LMS output uses connection / video / encode / encoder / conversion mappings.
 # Flat keys such as output.id, output.video_range, and output.work_queue_depth are not accepted.
 # encoder.vbv_buffer_bits, encoder.latency_profile, and buffering.work_queue_depth are also rejected.
 

@@ -23,20 +23,23 @@ Windows x86_64 の zip / EXE installer を使う場合は [Windows への導入]
 |---|---|
 | `streamflow_X.Y.Z_amd64.deb` | apt で導入する場合に使います |
 | `streamflow-X.Y.Z-linux_x86_64.tar.gz` | 展開して使う場合に使います |
-| `cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors` | CDA-VSR ×2 の checkpoint。deb / archive とは別のファイルです |
+| `cda-vsr-x2.tar.gz` | CDA-VSR ×2 の重みです。アプリケーションとは別に受け取り、第 4 章で展開します |
 | `SHA256SUMS` | 受け取ったファイルの SHA-256 を照合します |
 
 ファイル名の `X.Y.Z` は配布物の version です。以降のコマンドでは、受け取ったファイルの名前のとおりに入力します。
 
+IPC で操作する場合は、導入先の `share/streamflow/docs/IPC.md` と、同じ場所の `schema.json`、`examples.json` を参照してください。
+deb の導入先は `/opt/streamflow`、Linux archive の導入先は展開した directory の `prefix` です。Windows は zip の展開先またはインストーラーで指定した導入先です。
+
 ### 導入前にファイルを照合する
 
-選んだ deb または archive と、checkpoint、`SHA256SUMS` を同じディレクトリに置き、そのディレクトリで実行します。
+第 4 章の CDA-VSR ×2 の例では、選んだ deb またはアプリケーションの archive、重みの `cda-vsr-x2.tar.gz`、同じ Release の `SHA256SUMS` を一つのディレクトリに置きます。展開する前に、そのディレクトリで次のコマンドを実行します。
 
 ```bash
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-選んだ配布ファイルと checkpoint の両方が `OK` と表示されることを確認します。`--ignore-missing` は、選ばなかった方の配布ファイルを照合対象から外すための指定です。必要な checkpoint まで欠けていないか、ファイル名と結果を確認してください。`FAILED` が出た場合は導入を進めず、該当ファイルを受け取り直します。
+選んだ配布ファイルと `cda-vsr-x2.tar.gz` の**両方**に `OK` が表示されることを確認します。`--ignore-missing` はその場にないファイルをすべて飛ばします。どちらかの結果が出ない場合や `FAILED` が出た場合は、導入を止め、該当ファイルと `SHA256SUMS` を受け取り直してください。
 
 ## 2. GPU と TensorRT の準備
 
@@ -116,24 +119,26 @@ sudo apt install libnvinfer11 libavahi-client3 libstdc++6 libgcc-s1 zlib1g avahi
 ./prefix/bin/streamflow --help
 ```
 
-ここで照合する `SHA256SUMS` は archive 内部のファイル用です。第 1 章の配布ファイルと checkpoint 用の `SHA256SUMS` とは別です。NDI の mDNS を使う場合は deb と同様に Avahi を起動します。
+ここで照合する `SHA256SUMS` はアプリケーションの archive 内部のファイル用です。第 1 章の配布ファイルと重みの archive の照合には Release の `SHA256SUMS` を使います。NDI の mDNS を使う場合は deb と同様に Avahi を起動します。
 
 archive はディレクトリ全体をまとめて移動できます。実行ファイルだけを取り出さず、`prefix/` の配置を保ちます。以下の起動例の `streamflow` は、展開先の `prefix/bin/streamflow` の絶対パスに替えます。archive 内の追加の学習用ツールは別の環境で使う物で、streamflow の起動には必要ありません。詳細は同梱の `TRAINING.md` を参照してください。
 
-## 4. checkpoint を置き、引数で最初に起動する
+## 4. 重みを展開し、引数で最初に起動する
 
-### 操作者の作業ディレクトリを作る
+### CDA-VSR ×2 の重みを展開する
 
-第 1 章で照合した checkpoint のあるディレクトリで実行します。
+第 1 章で照合した `cda-vsr-x2.tar.gz` のあるディレクトリに戻り、次のコマンドを実行します。展開先に同名のディレクトリがある場合は、先に別の場所へ移してください。
 
 ```bash
 mkdir -p "$HOME/streamflow/models"
-cp cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors \
-  "$HOME/streamflow/models/"
+tar -xzf cda-vsr-x2.tar.gz -C "$HOME/streamflow/models"
 cd "$HOME/streamflow"
+ls models/cda-vsr-x2/
 ```
 
-checkpoint の中身は変更せずに使います。TensorRT engine のパスを指定する操作は不要です。SPANv2 を選ぶ場合は、対応する checkpoint を別途用意します。詳細は [ENGINE.md](ENGINE.md) を参照してください。
+`models/cda-vsr-x2/` に `weights.safetensors` と `manifest.json` があることを確認します。この 2 ファイルを変更せずに一緒に保管し、展開したディレクトリのパスを `--inference-weights` または YAML の `inference.weights` に指定します。
+
+SPANv2 を使う場合は、対応する学習の書き出しを提供者から別途受け取ります。提供者の手順で照合し、圧縮されていれば展開して、同じ 2 ファイルが入ったディレクトリを指定します。互換性の条件は [ENGINE.md](ENGINE.md) を参照してください。
 
 ### LMS → CDA-VSR ×2 → NDI の起動例
 
@@ -147,7 +152,7 @@ streamflow \
   --input-option connection.channel=1 \
   --input-option receive_delay_ms=120 \
   --inference-type cda-vsr \
-  --inference-weights "$HOME/streamflow/models/cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors" \
+  --inference-weights "$HOME/streamflow/models/cda-vsr-x2" \
   --inference-option precision=fp16 \
   --inference-option input_width=960 \
   --inference-option input_height=540 \
@@ -175,7 +180,7 @@ input:
   receive_delay_ms: 120
 inference:
   type: cda-vsr
-  weights: models/cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors
+  weights: models/cda-vsr-x2
   precision: fp16
   input_width: 960
   input_height: 540
@@ -192,7 +197,7 @@ output:
 streamflow --config "$HOME/streamflow/settings.yaml"
 ```
 
-YAML の `inference.weights` の相対パスは、設定ファイルのあるディレクトリが基点です。この例では `$HOME/streamflow/models/` の checkpoint を読みます。YAML 内はこの例の相対パスか、実際の絶対パスを使ってください。
+YAML の `inference.weights` の相対パスは、設定ファイルのあるディレクトリが基点です。この例では `$HOME/streamflow/models/cda-vsr-x2/` から重みを読みます。YAML 内はこの例の相対パスか、実際の絶対パスを使ってください。
 
 引数と設定ファイルを併用すると、同じ項目は引数が優先されます。たとえば `streamflow --config settings.yaml --output-width 1280 --output-height 720` は出力の大きさだけを替えます。入力・出力・推論の種類と、部品に必要な項目は引数または設定ファイルで指定します。全項目は [USAGE.md](USAGE.md)、設定例は [settings-example.yaml](settings-example.yaml) を参照してください。
 
@@ -214,11 +219,11 @@ NDI の受信側で、出力名 `streamflow` の映像と音声を確認しま�
 
 ```bat
 set "WSL_DISTRO=Ubuntu-24.04"
-set "STREAMFLOW_MODEL=/home/<WSL_USER>/streamflow/models/cda-vsr-x2-ft_c6_p96_20261101_18k.safetensors"
+set "STREAMFLOW_MODEL=/home/<WSL_USER>/streamflow/models/cda-vsr-x2"
 set "NDI_NAME=streamflow-cdavsr"
 ```
 
-`WSL_DISTRO` は `wsl.exe --list --verbose` に表示された名前に合わせます。`<WSL_USER>` は実際の Ubuntu のユーザー名に替えます。`STREAMFLOW_MODEL` は Windows のパスではなく、**WSL 内の checkpoint の絶対パス**です。SPANv2 の場合は SPANv2 の checkpoint を指定します。deb は batch file の初期設定に書かれた重みのパスを作らないため、必ず変更します。
+`WSL_DISTRO` は `wsl.exe --list --verbose` に表示された名前に合わせます。`<WSL_USER>` は実際の Ubuntu のユーザー名に替えます。`STREAMFLOW_MODEL` は Windows のパスではなく、**WSL 内の学習の書き出しのディレクトリの絶対パス**です。CDA-VSR と SPANv2 のどちらも `weights.safetensors` と `manifest.json` が必要です。一つの safetensors file の path は受け付けません。deb は batch file の初期設定に書かれた重みのパスを作らないため、必ず変更します。
 
 最初に Windows のコマンドプロンプトで確認します。
 
@@ -274,7 +279,7 @@ sudo apt remove streamflow
 
 archive は停止後に設定と checkpoint を退避し、展開した `streamflow-X.Y.Z-linux_x86_64` ディレクトリをファイルマネージャーなどで削除します。Windows の batch file の実行パスも不要なら削除・変更します。
 
-Linux の engine cache は `$XDG_CACHE_HOME/tensoracle`、未設定なら `~/.cache/tensoracle` にあります。Windows の場所は第 9 章に示します。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。checkpoint、入力サイズ、GPU、TensorRT などが変わると、次の起動で engine を作り直す場合があります。
+Linux の engine cache は `$XDG_CACHE_HOME/tensoracle/v3`、未設定なら `~/.cache/tensoracle/v3` にあります。Windows の場所は第 9 章に示します。キャッシュに互換性のある engine が無い場合は、起動時に engine を作るため時間がかかります。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。checkpoint、入力サイズ、GPU、TensorRT などが変わると、次の起動で engine を作り直す場合があります。
 
 ## 8. よくある失敗と対処
 
@@ -285,7 +290,7 @@ Linux の engine cache は `$XDG_CACHE_HOME/tensoracle`、未設定なら `~/.ca
 | `libnvinfer.so.11` を読み込めない | `dpkg-query -W libnvinfer11` で 11.2 以上の導入を確認します。archive は第 3 章の依存も導入します |
 | GPU を初期化できない | CUDA 13 対応の NVIDIA ドライバーを確認します。WSL2 は Windows 側のドライバーと、対象の Ubuntu が WSL2 であることを確認します |
 | `streamflow` が見つからない | deb は `/usr/bin/streamflow` を確認します。archive は `prefix/bin/streamflow` の絶対パスで起動します |
-| checkpoint が見つからない | 別ファイルの checkpoint を置いたか確認します。CLI の相対パスは実行ディレクトリ、YAML は設定ファイルのディレクトリが基点です |
+| checkpoint が見つからない | 指定したディレクトリに `weights.safetensors` と `manifest.json` があるか確認します。CLI の相対パスは実行ディレクトリ、YAML は設定ファイルのディレクトリが基点です |
 | モデルの読込み・engine の準備に失敗 | モデルと checkpoint の組合せ、読取り権限と cache の書込み権限を確認し、表示された診断に従います |
 | 初回の出力まで時間がかかる | engine の準備中か標準出力を確認します。初回の準備は GPU と時間が必要です。入力サイズは実際の映像に合わせます |
 | NDI の出力が見つからない | 最初の LMS frame、出力名、Avahi の起動を確認します。送信元と受信側の到達性、WSL2 と Windows のネットワーク・ファイアウォール設定も確認します |
@@ -325,14 +330,25 @@ NVIDIA ドライバー、TensorRT、Desktop Video、MSVC Redistributable は hos
 
 ### 配布ファイルを確認する
 
-受け取った `streamflow-X.Y.Z-windows_x86_64.zip` または `.exe` と `SHA256SUMS` を同じフォルダーに置きます。PowerShell で SHA-256 を計算し、`SHA256SUMS` に書かれた同じファイル名の値と比較します。
+受け取った `streamflow-X.Y.Z-windows_x86_64.zip` または `.exe` と、同じ Release の `SHA256SUMS` を同じフォルダーに置きます。CDA-VSR ×2 を使う場合は、重みの `cda-vsr-x2.tar.gz` もここに置きます。次は EXE と重みの例です。zip を使う場合は 1 行目の拡張子を `.zip` に替えます。
 
 ```powershell
 Get-FileHash .\streamflow-X.Y.Z-windows_x86_64.exe -Algorithm SHA256
+Get-FileHash .\cda-vsr-x2.tar.gz -Algorithm SHA256
 Get-Content .\SHA256SUMS
 ```
 
-値が違う場合は導入を進めず、同じ配布分のファイルを受け取り直します。checkpoint は配布物と別のファイルであり、その checksum も確認します。
+PowerShell が表示した各 SHA-256 を `SHA256SUMS` の同名のファイルの値と照合します。記載がない場合や値が違う場合は、導入を止め、同じ配布分のファイルを受け取り直してください。
+
+照合した重みを操作者のフォルダーに展開します。展開先に同名のフォルダーがある場合は、先に別の場所へ移してください。
+
+```powershell
+New-Item -ItemType Directory -Force -Path "$HOME\streamflow\models"
+tar.exe -xzf .\cda-vsr-x2.tar.gz -C "$HOME\streamflow\models"
+Get-ChildItem "$HOME\streamflow\models\cda-vsr-x2"
+```
+
+`weights.safetensors` と `manifest.json` の両方があることを確認します。`$HOME\streamflow\settings.yaml` を使う場合、`inference.weights` は `models/cda-vsr-x2` です。SPANv2 の書き出しは第 4 章と同様に提供者から別途受け取り、照合と必要な展開を済ませてから、2 ファイルの入ったフォルダーを指定します。
 
 ### EXE の installer を使う
 
@@ -402,9 +418,9 @@ Remove-NetFirewallRule -Name 'streamflow-manual-inbound'
 
 ### 起動と NDI の通知
 
-[設定例](settings-example.yaml)を操作者のフォルダーに置き、接続値と checkpoint の path を編集して `streamflow --config settings.yaml` で起動します。YAML の model の相対 path は設定ファイルからの相対です。Windows の絶対 path には `C:/Users/.../model.safetensors` のように slash を使えます。`--help` の成功は起動の確認です。GPU の推論や接続の確認は別に行います。[利用方法](USAGE.md)と[既知の制限](KNOWN_LIMITATIONS.md)も参照してください。
+[設定例](settings-example.yaml)を操作者のフォルダーに置き、接続値と学習の書き出しのディレクトリのパスを編集して `streamflow --config settings.yaml` で起動します。YAML の model の相対 path は設定ファイルからの相対です。Windows の絶対 path には `C:/Users/.../models/cda-vsr-x2` のように slash を使えます。`--help` の成功は起動の確認です。GPU の推論や接続の確認は別に行います。[利用方法](USAGE.md)と[既知の制限](KNOWN_LIMITATIONS.md)も参照してください。
 
-Windows の engine cache は `%XDG_CACHE_HOME%\tensoracle`、未設定なら `%USERPROFILE%\.cache\tensoracle` にあります。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。
+Windows の engine cache は `%XDG_CACHE_HOME%\tensoracle\v3`、未設定なら `%USERPROFILE%\.cache\tensoracle\v3` にあります。キャッシュに互換性のある engine が無い場合は、起動時に engine を作るため時間がかかります。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。
 
 streamflow は [NDI](https://ndi.video/) の技術を使用します。NDI® is a registered trademark of Vizrt NDI AB. NDI SDK 6.3.2 の Windows の runtime とともに、`pixtreme\transport\ndi\_ndi\Processing.NDI.Lib.Licenses.txt` を同梱します。NDI の利用条件と第三者の通知はこのファイルで確認できます。各部品の license と出どころは `share\streamflow\packages\` にあります。
 

@@ -2,7 +2,9 @@
 
 This reference describes the native C++ application in the distribution that contains this reference. streamflow selects an input module, inference, and an output module through command arguments and an optional YAML configuration file. Each process handles one stream on one GPU. The native prefix includes LMS and NDI input/output, CDA-VSR and SPANv2. SRT input/output and SDI are not available in the standard distribution. See the [installation guide](INSTALL.md) for prerequisites and installation, [ENGINE.md](ENGINE.md) for checkpoint requirements, and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the measured scope and operational limitations.
 
-streamflow is distributed for Linux x86_64 (Ubuntu 24.04 or later, including WSL2) as a deb and an archive, and for Windows x86_64 as a zip and an installer. Obtain one of these distribution files, a compatible checkpoint, and `SHA256SUMS` as files from your provider. Verify the received files as described in [INSTALL.md](INSTALL.md). Each distribution places the executable and records its version as follows:
+streamflow is distributed for Linux x86_64 (Ubuntu 24.04 or later, including WSL2) as a deb and an archive, and for Windows x86_64 as a zip and an installer. Verify the selected package against the Release's `SHA256SUMS` as described in [INSTALL.md](INSTALL.md).
+
+For CDA-VSR x2, verify the separate `cda-vsr-x2.tar.gz` against the same `SHA256SUMS`, extract it and set `inference.weights` to the extracted `cda-vsr-x2` directory. For SPANv2, obtain the training export separately from its producer, verify it and extract it if needed. For either model, pass the directory containing both `weights.safetensors` and `manifest.json` to `--inference-weights` or `inference.weights`.
 
 | Distribution | Executable | Version record |
 |---|---|---|
@@ -20,7 +22,7 @@ Start a pipeline with arguments (replace the ID and checkpoint path with actual 
 ```bash
 streamflow --input-type lms --input-option connection.id=abc-defg \
   --input-option "connection.password=''" --input-option connection.channel=1 \
-  --inference-type spanv2 --inference-weights /path/to/spanv2-x2.safetensors \
+  --inference-type spanv2 --inference-weights /path/to/spanv2-x2 \
   --inference-option input_width=960 --inference-option input_height=540 \
   --output-type ndi --output-option source_name=streamflow --output-width 1920 --output-height 1080 --output-audio-enabled
 ```
@@ -30,9 +32,9 @@ streamflow --input-type lms --input-option connection.id=abc-defg \
 | `--input-type TYPE` | `input.type` | Input module (required). |
 | `--output-type TYPE` | `output.type` | Output module (required). |
 | `--inference-type TYPE` | `inference.type` | Inference module (required). |
-| `--inference-weights PATH` | `inference.weights` | Checkpoint path (required). A relative argument path starts at the current directory. |
+| `--inference-weights PATH` | `inference.weights` | Training export directory (required). A relative argument path starts at the current directory. |
 | `--output-width WIDTH`, `--output-height HEIGHT` | `output.width`, `output.height` | Positive output dimensions (required). |
-| `--output-audio-enabled` | `output.audio.enabled` | Enable audio output. |
+| `--output-audio-enabled[=BOOL]` | `output.audio.enabled` | Without a value, enable audio output. Use `=true` or `=false` to set it explicitly. |
 | `--pre-buffer-capacity-frames N` | `pipeline.pre_buffer_capacity_frames` | Positive pre buffer capacity in frames; default `4`. |
 | `--post-buffer-capacity-frames M` | `pipeline.post_buffer_capacity_frames` | Positive capacity M in waiting frames, at least N; omitted: N + 3. |
 | `--output-delay-frames N` | `output.delay_frames` | Positive playout delay in frame periods; default `2`. |
@@ -41,21 +43,55 @@ streamflow --input-type lms --input-option connection.id=abc-defg \
 | `--output-option KEY=VALUE` | `output.KEY` | Output setting; repeat for multiple settings. |
 | `--inference-option KEY=VALUE` | `inference.KEY` | Inference setting; repeat for multiple settings. |
 | `--config CONFIG` | — | Optional YAML preset. |
+| `--control-endpoint ENDPOINT` | `control.endpoint` | Enable local control at this socket path or named pipe. Omitted: disabled. Startup only. |
 | `--stage-trace-path PATH` | `diagnostics.stage_trace.path` | Write processing boundary timestamps to this file at shutdown. |
 | `--stage-trace-capacity N` | `diagnostics.stage_trace.capacity` | Positive recording capacity; default `9000`. See diagnostics below. |
 | `-h`, `--help` | — | Display usage and exit. |
+| `--settings-schema` | — | Print the settings catalog as JSON and exit. |
 
 Use dotted option keys such as `connection.channel`. Values follow the same YAML scalar types as the configuration file: `connection.channel=3` is an integer, `audio.enabled=true` is a boolean, and `"connection.password=''"` supplies an empty string. Shell quotes group an argument; retain YAML quotes inside it to force a string, for example `--output-option "source_name='true'"`. `--input-type=lms` and other `--option=value` spellings are also accepted. Unknown arguments are rejected.
+
+For a dedicated boolean argument, omit the value for `true` or attach a YAML boolean with `=`. For example, `streamflow --config settings.yaml --output-audio-enabled=false` disables audio even when the file enables it. YAML 1.1 boolean spellings such as `off` and `TRUE` are also accepted. Non-boolean values, including `1`, `null`, an empty value, and a quoted YAML string such as `'false'`, are rejected with the configuration key and exit code `2`. A separate argument such as `--output-audio-enabled false` is not accepted; use `--output-audio-enabled=false`.
 
 Arguments override the same settings in `--config`, regardless of the location of `--config` in the command. For repeated assignments to the same key, the last argument wins. Omitted settings use the defaults below. Every required setting must come from arguments or the file, including connection settings required by the selected module. All configuration settings can also be supplied through arguments. Copy [settings-example.yaml](settings-example.yaml) to `settings.yaml` for a complete preset, then run `streamflow --config settings.yaml`, or override part of it with `streamflow --config settings.yaml --output-width 1280 --output-height 720`.
 
 The configuration is read at startup. Stop and restart the application to apply edited settings. The Linux deb and archive also contain Windows batch files that assemble these arguments and start the Linux executable inside WSL2; see [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl).
 
+## Settings catalog
+
+Use `streamflow --settings-schema` to obtain the settings catalog before starting a pipeline. To include definitions from selected components, pass their names as arguments:
+
+```bash
+streamflow --input-type lms --output-type ndi --inference-type cda-vsr --settings-schema
+```
+
+The command writes one JSON object to standard output and exits with code `0`, with no standard error output. The object is the same as the `result` of the IPC `settings.schema` method for those component names. With no names, it contains the native settings and core output definitions. A component without definitions or one that cannot be queried is identified in the catalog; the exit code remains `0`.
+
+Like `--help`, the query reads component names from arguments, ignores unrecognized arguments, and does not read `--config` or validate the pipeline configuration. It does not create component instances, initialize CUDA, connect to an SDK, or open a control endpoint. `--settings-schema` takes no value; `--settings-schema=x` is an argument error. If both `--help` and `--settings-schema` are present, the first action encountered takes precedence.
+
 ## Configuration file
 
-The top-level sections are `pipeline`, `input`, `inference`, `output`, and the optional `diagnostics` section. Any section can be omitted from the file when its required settings are supplied by arguments. Items marked "Required" in the tables have no defaults. streamflow rejects unknown sections and unknown items for the standard modules. Additional modules receive their own settings as dotted keys and string values through the core; installing such modules is described below.
+The top-level sections are `pipeline`, `input`, `inference`, `output`, and the optional `diagnostics` and `control` sections. Any section can be omitted from the file when its required settings are supplied by arguments. Items marked "Required" in the tables have no defaults. streamflow rejects unknown sections and unknown items for the standard modules. Additional modules receive their own settings as dotted keys and string values through the core; installing such modules is described below.
 
 Item names in the tables are relative to each section. Use integers for integer settings, `true` / `false` for booleans, and a `"numerator/denominator"` string such as `"30000/1001"` for fractions. streamflow checks the types of supplied values and passes values such as connection settings and video formats to each companion for validation. Leave omitted items out of the file; do not specify `null`.
+
+### `control`
+
+| Item | Type | Default | Meaning |
+|---|---|---|---|
+| `endpoint` | Non-empty string | Omitted (disabled) | Local control endpoint, selected at startup. |
+
+Set `--control-endpoint ENDPOINT` or `control.endpoint` to allow another process on the same OS to control this runtime. The argument overrides the file. Omitting both leaves local control disabled; an empty string is an error. Changing this setting requires stopping and restarting streamflow.
+
+On Linux, supply an absolute Unix domain socket path. Its parent directory must belong to the current user and have mode `0700`; streamflow creates the immediate parent with that mode if it is missing. For example, add `--control-endpoint "$XDG_RUNTIME_DIR/streamflow/session-a.sock"` to the startup command. streamflow does not expand environment variables in YAML values. On Windows, supply the full local pipe name, for example `--control-endpoint "\\.\pipe\streamflow-session-a"`. The `\\.\pipe\` prefix is required; the name after it cannot contain a backslash. Both endpoints restrict connections to the running user.
+
+```yaml
+control:
+  endpoint: /run/user/1000/streamflow/session-a.sock  # Linux: replace with your actual runtime directory
+  # On Windows, replace the value above with: '\\.\pipe\streamflow-session-a'
+```
+
+If the endpoint cannot be opened, streamflow reports the endpoint and reason on standard error and exits with code `2` before the first frame. It does not replace an existing socket, file, or pipe. Normal shutdown permits reuse of the endpoint. A stale Linux socket left by forced termination is rejected; neither streamflow nor its launcher removes it automatically. Confirm that its process has ended before removing it, or choose another endpoint. Closing a control connection, reaching stdin EOF, or ending the launcher does not stop the pipeline.
 
 ### `pipeline`
 
@@ -139,7 +175,7 @@ For example, receive NDI, process it with SPANv2, and send a different NDI sourc
 
 ```bash
 streamflow --input-type ndi --input-option "source_name='camera (Studio A)'" \
-  --input-option receive_delay_ms=120 --inference-type spanv2 --inference-weights /path/to/spanv2-x2.safetensors \
+  --input-option receive_delay_ms=120 --inference-type spanv2 --inference-weights /path/to/spanv2-x2 \
   --output-type ndi --output-option source_name=streamflow --output-width 1920 --output-height 1080 --output-audio-enabled
 ```
 
@@ -152,14 +188,18 @@ SRT input is not supported by this version of streamflow. Selecting `input.type:
 | Item | Type | Default | Meaning |
 |---|---|---|---|
 | `type` | String | Required | `cda-vsr` or `spanv2` (`type: spanv2` selects the SPANv2 module). |
-| `weights` | String | Required | Path to a safetensors checkpoint. Relative paths are resolved from the configuration file's location. |
+| `weights` | String | Required | For both CDA-VSR and SPANv2, supply the path to a training export directory containing `weights.safetensors` and `manifest.json`. Relative paths are resolved from the configuration file's location. |
 | `precision` | String | `fp16` | `fp16` or `fp32`. |
 | `input_width` | Positive integer | Width of the first frame | Width of frames passed to inference. |
 | `input_height` | Positive integer | Height of the first frame | Height of frames passed to inference. |
 
 If both `input_width` and `input_height` are specified, streamflow opens the model before starting input reception, reducing the delay to the first output caused by frames accumulating immediately after startup.
 
-streamflow rejects frames whose size differs from the inference input size determined at startup. Obtain the model checkpoint separately; the distribution files contain no weights or engines. The companion handles engine building and caching. CDA-VSR accepts producer-exported checkpoints trained with luma-range residuals and metadata `cda_vsr.residual_unit=luma-range`; checkpoints without this metadata are rejected at startup. Format conversion or manually adding metadata does not establish compatible training or replace the producer's export. SPANv2 requires a compatible SPANv2 safetensors checkpoint. `inference.weight_prefix` is not accepted for any model. See [ENGINE.md](ENGINE.md) for checkpoint preparation and for cache locations.
+streamflow rejects frames whose size differs from the inference input size determined at startup. Obtain the model checkpoint separately; the distribution files contain no weights or engines. The companion handles engine building and caching. CDA-VSR accepts producer-exported checkpoints trained with luma-range residuals and metadata `cda_vsr.residual_unit=luma-range`; checkpoints without this metadata are rejected at startup. Format conversion or manually adding metadata does not establish compatible training or replace the producer's export.
+
+CDA-VSR and SPANv2 require a training export directory containing `weights.safetensors` and `manifest.json`. If `inference.weights` points to a single file, streamflow rejects the path when creating the model and exits with code `2`. If you set both `input_width` and `input_height`, streamflow rejects the file path before it starts receiving input. If you omit one or both dimensions, streamflow rejects the file path after receiving the first frame and before running inference.
+
+`inference.weight_prefix` is not accepted for any model. See [ENGINE.md](ENGINE.md) for checkpoint preparation and for cache locations.
 
 There is no operator command to exchange the input, output, or model in a running CLI process. Stop and restart streamflow to use a different selection or settings.
 
@@ -202,9 +242,15 @@ output:
 
 #### LMS output
 
-For `type: lms`, put connection, video, encoder, and conversion settings in separate mappings. Put width and height directly under output, not inside video.
+For `type: lms`, put `connection`, `video`, `encode`, `encoder`, and `conversion` settings in separate mappings. Put `width` and `height` directly under `output`.
 
-LMS output does not accept `encoded_depth`; specifying it in YAML or with `--output-option encoded_depth=...` stops startup before the first frame and identifies `output.encoded_depth`.
+LMS uses NVENC with constant bitrate by default. For software HEVC encoding with FFmpeg, add both options to the command that selects LMS output.
+
+```sh
+--output-option encode.library=ffmpeg --output-option encoder.rate_control=abr
+```
+
+FFmpeg requires `abr`, an IDR interval equal to the GOP length, and `encoder.max_bitrate_bps=0`. The software encoder currently accepts 8-bit video with width and height divisible by 8. The LMS module reports incompatible rate control or GOP settings during output creation, before sending the first frame. The encoder checks the video format when the output opens.
 
 LMS output always uses 0 for the acquisition timestamp passed to the SDK.
 
@@ -219,11 +265,12 @@ LMS output always uses 0 for the acquisition timestamp passed to the SDK.
 | `video.matrix` | String | `BT.709` | Output matrix. |
 | `video.siting` | String | `left` | Output chroma siting. |
 | `video.range` | String | `legal` | Output range. |
-| `encoder.bitrate_bps` | Integer | `10000000` | Encoding bitrate in bit/s. |
+| `encode.library` | String | `nvenc` | `nvenc` for hardware encoding or `ffmpeg` for software encoding. |
+| `encoder.bitrate_bps` | Integer | `10000000` | Target bitrate in bit/s. With `abr` this sets an average target without an upper bound. |
 | `encoder.gop_frames` | Integer | `30` | GOP length in frames. |
 | `encoder.idr_interval_frames` | Integer | Value of `gop_frames` | IDR period in frames. |
-| `encoder.rate_control` | String | `cbr` | `cbr` or `vbr`. |
-| `encoder.max_bitrate_bps` | Integer | `0` | Maximum bitrate passed to the encoder, in bit/s. |
+| `encoder.rate_control` | String | `cbr` | NVENC accepts `cbr` and `vbr`. FFmpeg accepts only `abr` and requires an explicit selection. |
+| `encoder.max_bitrate_bps` | Integer | `0` | Use `0` for `cbr` and `abr`. For `vbr`, set a maximum in bit/s at least as high as `encoder.bitrate_bps`. |
 | `conversion.allow_colorspace` | Boolean | `true` | Allow colorspace conversion in the output module. |
 | `conversion.allow_gamma` | Boolean | `true` | Allow gamma conversion in the output module. |
 | `conversion.allow_matrix` | Boolean | `true` | Allow matrix conversion in the output module. |
@@ -238,8 +285,10 @@ output:
   width: 1920
   height: 1080
   prefill_frames: 1
+  encode:
+    library: ffmpeg
   encoder:
-    rate_control: cbr
+    rate_control: abr
     max_bitrate_bps: 0
   conversion:
     allow_colorspace: true
@@ -249,7 +298,7 @@ output:
     enabled: false
 ```
 
-LMS output does not accept flat keys (`output.id`, `output.bitrate_bps`, `output.video_range`, `output.work_queue_depth`, and so on). `output.encoder.vbv_buffer_bits`, `output.encoder.latency_profile`, and `output.buffering.work_queue_depth` are also rejected. Unknown keys are rejected before the first frame, with their location reported.
+The LMS module rejects unknown keys at creation and reports the offending key. Examples include `encoded_depth`, `id`, `bitrate_bps`, `video_range`, `work_queue_depth`, `encoder.vbv_buffer_bits`, `encoder.latency_profile`, and `buffering.work_queue_depth`.
 
 #### SRT output
 
