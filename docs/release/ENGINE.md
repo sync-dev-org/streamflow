@@ -61,7 +61,7 @@ The standard prefix includes CDA-VSR, SPANv2 and tensoracle. The host supplies T
 
 On Linux, the cache is located at `$XDG_CACHE_HOME/tensoracle/v3`, or `~/.cache/tensoracle/v3` when `XDG_CACHE_HOME` is unset. On Windows, it is located at `%XDG_CACHE_HOME%\tensoracle\v3`, or `%USERPROFILE%\.cache\tensoracle\v3` when `XDG_CACHE_HOME` is unset. A different checkpoint, input size, precision, GPU, or TensorRT environment may require another build. CDA-VSR uses separate engines for initializing temporal state and carrying state forward. streamflow prepares the selected model on `pipeline.cuda_device` (default `0`) and the companion manages missing engines through tensoracle. Keep the cache writable by the account running streamflow; normal operation does not require root.
 
-CDA-VSR 0.29.2 and SPANv2 0.16.0 use tensoracle 3.2.1 to rebuild a damaged engine or one whose recorded conditions differ from the request. A successful rebuild replaces the cached engine. If the build fails, preparation reports the error and preserves the old file. Both models still reject engines whose inputs or outputs violate the model contract.
+CDA-VSR 0.29.3 and SPANv2 0.16.0 use tensoracle 3.2.1 to rebuild a damaged engine or one whose recorded conditions differ from the request. A successful rebuild replaces the cached engine. If the build fails, preparation reports the error and preserves the old file. Both models still reject engines whose inputs or outputs violate the model contract.
 
 **Upgrading CDA-VSR from 0.28.2 or earlier.** CDA-VSR 0.29.0 and later ignore engines saved by those versions. Allow time for the first run with each combination of weights, input size and precision to rebuild the engines. You can leave the old files in place.
 
