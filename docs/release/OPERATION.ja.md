@@ -106,7 +106,7 @@ deb から導入した場合、操作者は自分の作業 directory で次を�
 streamflow --config settings.yaml
 ```
 
-archive の場合は、展開した directory から `./prefix/bin/streamflow --config settings.yaml` を実行します。Windows の installer で導入した場合は、新しい terminal を開いて同じ `streamflow --config settings.yaml` を実行します。Windows の zip の場合は、`streamflow` を展開した folder の `bin\streamflow.exe` の絶対 path に替えて実行します。初回は重み、入力寸法、GPU に応じた TensorRT の engine を準備するため時間が掛かります。Python の環境を作る必要はありません。
+archive の場合は、展開した directory から `./prefix/bin/streamflow --config settings.yaml` を実行します。Windows の installer で導入した場合は、新しい terminal を開いて同じ `streamflow --config settings.yaml` を実行します。Windows の zip の場合は、`streamflow` を展開した folder の `bin\streamflow.exe` の絶対 path に替えて実行します。初回は重み、入力寸法、GPU に応じた TensorRT の engine を準備するため時間が掛かります。GPU をほかの作業が使っている間に準備した engine は遅くなることがあり、保存されて使われ続けます。初回と、engine を作り直す更新の直後は、GPU が空いている時に起動します。作り直す方法は [ENGINE.md](ENGINE.md#engine-preparation-and-cache) にあります。Python の環境を作る必要はありません。
 
 操作者は設定 file を省いて、[USAGE.md](USAGE.md#startup-arguments) の引数だけでも起動できます。`--config` と引数を併せて渡す時は、引数の値を使います。`--inference-weights` の相対 path は起動時の作業 directory、設定 file の `inference.weights` の相対 path は設定 file の directory から読みます。
 

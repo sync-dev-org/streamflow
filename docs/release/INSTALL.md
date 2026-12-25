@@ -162,7 +162,7 @@ streamflow \
 
 入力 960 × 540、出力 1920 × 1080 は設定例です。入力の幅と高さは実際の映像に、出力の幅と高さは出力したい大きさに合わせます。`receive_delay_ms=120` は LMS の受信側が待つ時間を ms で指定し、省略した場合も 120 ms です。
 
-`--output-audio-enabled` は出力の音声を有効にし、省略すると音声を送りません。CLI の `--inference-weights` に相対パスを書く場合は、実行したディレクトリが基点です。初回は GPU を使って不足する TensorRT engine を準備するため時間がかかります。
+`--output-audio-enabled` は出力の音声を有効にし、省略すると音声を送りません。CLI の `--inference-weights` に相対パスを書く場合は、実行したディレクトリが基点です。初回は GPU を使って不足する TensorRT engine を準備するため時間がかかります。ほかの作業が GPU を使っていない時に起動してください。混んでいる GPU で準備した engine は遅くなることがあり、保存されて使われ続けます ([ENGINE.md](ENGINE.md#engine-preparation-and-cache))。
 
 出力 module は送信の直前に音声を確定します。待ちの上限を省略すると、streamflow は出力を開く時の frame 周期一つ分を ms で渡します (30000/1001 fps なら約 33.367 ms)。入力の周期が変わり出力を開き直す時は、新しい周期に合わせます。変更する場合は `--output-option audio.max_wait_ms=12.5` のように ms で指定します。0 は待たずに送り、届いていない音声を無音で埋めます。NDI と LMS の出力では、出口が各画を、入力 module がその画を受け取った時刻から D = N × 一周期の後に選んで送ります。遅延の枚数 N の既定は 2、post buffer の保管の枚数 M の既定は N に 3 を足した値です。詳しい設定は [USAGE.md](USAGE.md#output) を参照してください。
 
