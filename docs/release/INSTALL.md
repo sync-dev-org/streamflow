@@ -422,6 +422,6 @@ Remove-NetFirewallRule -Name 'streamflow-manual-inbound'
 
 Windows の engine cache は `%XDG_CACHE_HOME%\tensoracle\v3`、未設定なら `%USERPROFILE%\.cache\tensoracle\v3` にあります。キャッシュに互換性のある engine が無い場合は、起動時に engine を作るため時間がかかります。ほかのアプリケーションからも使われる場合があるため、streamflow と一緒に削除する必要はありません。
 
-streamflow は [NDI](https://ndi.video/) の技術を使用します。NDI® is a registered trademark of Vizrt NDI AB. NDI SDK 6.3.2 の Windows の runtime とともに、`pixtreme\transport\ndi\_ndi\Processing.NDI.Lib.Licenses.txt` を同梱します。NDI の利用条件と第三者の通知はこのファイルで確認できます。各部品の license と出どころは `share\streamflow\packages\` にあります。
+streamflow は [NDI](https://ndi.video/) の技術を使用します。NDI® is a registered trademark of Vizrt NDI AB. NDI 6.4.0.2 の Windows の runtime とともに、`pixtreme\transport\ndi\_ndi\Processing.NDI.Lib.Licenses.txt` を同梱します。NDI の利用条件と第三者の通知はこのファイルで確認できます。各部品の license と出どころは `share\streamflow\packages\` にあります。
 
 Copyright © 2026 minamikik / sync.dev. All rights reserved.
