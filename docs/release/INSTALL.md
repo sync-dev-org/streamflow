@@ -28,6 +28,7 @@ Windows x86_64 の zip / EXE installer を使う場合は [Windows への導入]
 
 ファイル名の `X.Y.Z` は配布物の version です。以降のコマンドでは、受け取ったファイルの名前のとおりに入力します。
 
+各配布物の `bin` には、運転を開始する `streamflow` と、走行中の運転を操作する `streamflowctl` が入っています。使い方は [USAGE.md](USAGE.md) の「Controlling a running pipeline」を参照してください。
 IPC で操作する場合は、導入先の `share/streamflow/docs/IPC.md` と、同じ場所の `schema.json`、`examples.json` を参照してください。
 deb の導入先は `/opt/streamflow`、Linux archive の導入先は展開した directory の `prefix` です。Windows は zip の展開先またはインストーラーで指定した導入先です。
 
@@ -88,6 +89,7 @@ apt-cache policy libnvinfer11
 ```bash
 sudo apt install ./streamflow_X.Y.Z_amd64.deb
 streamflow --help
+streamflowctl --help
 ```
 
 apt は `libnvinfer11 >= 11.2`、`libavahi-client3`、`libstdc++6`、`libgcc-s1`、`zlib1g`、`libc6 >= 2.39` を依存として導入します。既定では推奨パッケージの `avahi-daemon` も導入します。NDI の mDNS による発見を使う場合は、streamflow を動かす Ubuntu 側で daemon を起動します。
@@ -103,6 +105,7 @@ systemd を使わない WSL2 では、代わりに `sudo service avahi-daemon st
 |---|---|
 | `/opt/streamflow` | 実行ファイルと標準部品 |
 | `/usr/bin/streamflow` | `/opt/streamflow/bin/streamflow` を指すコマンド |
+| `/usr/bin/streamflowctl` | `/opt/streamflow/bin/streamflowctl` を指す操作用コマンド |
 | `/usr/share/doc/streamflow` | 導入手順、設定例、利用者向け文書 |
 
 checkpoint は同梱されません。設定と checkpoint は操作者が書き込めるディレクトリに置きます。通常の起動は `sudo` を付けずに行います。
@@ -117,6 +120,7 @@ cd streamflow-X.Y.Z-linux_x86_64
 sha256sum --check SHA256SUMS
 sudo apt install libnvinfer11 libavahi-client3 libstdc++6 libgcc-s1 zlib1g avahi-daemon
 ./prefix/bin/streamflow --help
+./prefix/bin/streamflowctl --help
 ```
 
 ここで照合する `SHA256SUMS` はアプリケーションの archive 内部のファイル用です。第 1 章の配布ファイルと重みの archive の照合には Release の `SHA256SUMS` を使います。NDI の mDNS を使う場合は deb と同様に Avahi を起動します。
@@ -252,14 +256,17 @@ deb のバージョンと実行ファイルを確認します。
 ```bash
 dpkg-query -W -f='${Package} ${Version}\n' streamflow
 readlink -f /usr/bin/streamflow
+readlink -f /usr/bin/streamflowctl
 streamflow --help
+streamflowctl --help
 cat /opt/streamflow/share/streamflow/release.json
 ```
 
-表示されるバージョンは受け取った deb のファイル名の version (`X.Y.Z`) と同じで、実行ファイルは `/opt/streamflow/bin/streamflow` です。archive は展開先で次を実行します。
+表示されるバージョンは受け取った deb のファイル名の version (`X.Y.Z`) と同じで、実行ファイルは `/opt/streamflow/bin/streamflow` と `/opt/streamflow/bin/streamflowctl` です。archive は展開先で次を実行します。
 
 ```bash
 ./prefix/bin/streamflow --help
+./prefix/bin/streamflowctl --help
 cat prefix/share/streamflow/release.json
 ```
 
@@ -371,7 +378,7 @@ echo %ERRORLEVEL%
 
 `/S` は画面を出さない導入です。終了 code は成功が `0`、失敗が `0` 以外です。GUI と `/S` は同じ TensorRT の検査を行い、DLL が無い時はその名前と入手先を `%TEMP%\streamflow-setup.log` (UTF-16LE) に記録します。GUI では同じ理由を画面にも表示します。
 
-導入後は新しいターミナルを開き、`streamflow --help` を実行します。同じ導入先の更新と同じ version の再導入に対応します。導入済みの version より古い version は拒否します。MSI で導入した streamflow が残っている場合、EXE は変更を始める前に止まります。Windows の「インストールされているアプリ」から MSI で導入した streamflow を削除してから EXE を実行してください。
+導入後は新しいターミナルを開き、`streamflow --help` と `streamflowctl --help` を実行します。操作用の実行ファイルは導入先の `bin\streamflowctl.exe` です。同じ導入先の更新と同じ version の再導入に対応します。導入済みの version より古い version は拒否します。MSI で導入した streamflow が残っている場合、EXE は変更を始める前に止まります。Windows の「インストールされているアプリ」から MSI で導入した streamflow を削除してから EXE を実行してください。
 
 削除は Windows の「インストールされているアプリ」から streamflow を選ぶか、導入先の `uninstall.exe` を開きます。削除にも管理者の権限が必要です。installer は自分が導入したファイル、自分が足した system の PATH の項目と firewall の規則を削除します。別に置いた設定と checkpoint は残ります。導入と削除の処理が失敗した時は、file、PATH、firewall とアプリの登録を処理前の状態へ戻します。
 
@@ -392,6 +399,7 @@ $result.ExitCode
 ```powershell
 Expand-Archive .\streamflow-X.Y.Z-windows_x86_64.zip -DestinationPath .\streamflow-unpacked
 & .\streamflow-unpacked\streamflow-X.Y.Z-windows_x86_64\bin\streamflow.exe --help
+& .\streamflow-unpacked\streamflow-X.Y.Z-windows_x86_64\bin\streamflowctl.exe --help
 ```
 
 zip は PATH を変更しません。実行ファイルの絶対パスを使うか、必要に応じて展開先の `bin` を自分の PATH に追加します。移動する時は展開したフォルダー全体を移動し、`bin` や DLL だけを取り出さないでください。削除する時は streamflow を停止し、設定と checkpoint を退避してから展開先を削除します。手動で追加した PATH も取り除きます。

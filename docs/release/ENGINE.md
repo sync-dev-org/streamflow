@@ -61,7 +61,7 @@ The standard prefix includes CDA-VSR, SPANv2 and tensoracle. The host supplies T
 
 On Linux, the cache is located at `$XDG_CACHE_HOME/tensoracle/v3`, or `~/.cache/tensoracle/v3` when `XDG_CACHE_HOME` is unset. On Windows, it is located at `%XDG_CACHE_HOME%\tensoracle\v3`, or `%USERPROFILE%\.cache\tensoracle\v3` when `XDG_CACHE_HOME` is unset. A different checkpoint, input size, precision, GPU, or TensorRT environment may require another build. CDA-VSR uses separate engines for initializing temporal state and carrying state forward. streamflow prepares the selected model on `pipeline.cuda_device` (default `0`) and the companion manages missing engines through tensoracle. Keep the cache writable by the account running streamflow; normal operation does not require root.
 
-CDA-VSR 0.30.0 and SPANv2 0.18.0 use tensoracle 3.8.0 to rebuild a damaged engine or one whose recorded conditions differ from the request. A successful rebuild replaces the cached engine. If the build fails, preparation reports the error and preserves the old file. Both models still reject engines whose inputs or outputs violate the model contract.
+CDA-VSR 0.30.3 and SPANv2 0.20.0 use tensoracle 3.10.0 to rebuild a damaged engine or one whose recorded conditions differ from the request. A successful rebuild replaces the cached engine. If the build fails, preparation reports the error and preserves the old file. Both models still reject engines whose inputs or outputs violate the model contract.
 
 If a saved engine is undamaged but TensorRT cannot load it, for example because memory is short, preparation stops with an error and leaves the saved engine in place. The message gives the file path and TensorRT's diagnostic. Correct the cause that the diagnostic reports, then start streamflow again. If memory is short, free memory on the host or GPU first.
 
@@ -69,7 +69,7 @@ If a saved engine is undamaged but TensorRT cannot load it, for example because 
 
 **Upgrading CDA-VSR from 0.28.2 or earlier.** CDA-VSR 0.29.0 and later ignore engines saved by those versions. Allow time for the first run with each combination of weights, input size and precision to rebuild the engines. You can leave the old files in place.
 
-**Upgrading SPANv2 from 0.17.0 or earlier.** SPANv2 0.18.0 does not reuse `fp16` engines saved by earlier versions. The first run with each combination of weights and settings builds a new engine, so allow time for it and keep the GPU idle. You can leave the old files in place.
+**Upgrading SPANv2 from 0.19.0 or earlier.** SPANv2 0.20.0 does not reuse `fp16` engines saved by earlier versions. The first run with each combination of weights and settings builds a new engine, so allow time for it and keep the GPU idle. You can leave the old files in place. Engines saved by 0.20.0 remain usable in later versions that embed the same TensorRT plugin and define the same network.
 
 **Upgrading SPANv2 from tensoracle 3.1.0 or earlier.** If a path to your weights included a symbolic link followed by `..`, two different files may have shared one cached engine. Before the first run after upgrading, remove the saved engines for all affected weights, including any loaded through a direct path. If you cannot identify those engines, set `XDG_CACHE_HOME` to a new, empty directory and keep using it for subsequent runs.
 

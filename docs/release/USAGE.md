@@ -1,6 +1,6 @@
 # Using streamflow
 
-This reference describes the native C++ application in the distribution that contains this reference. streamflow selects an input module, inference, and an output module through command arguments and an optional YAML configuration file. Each process handles one stream on one GPU. The native prefix includes LMS and NDI input/output, CDA-VSR and SPANv2. SRT input/output and SDI are not available in the standard distribution. See the [installation guide](INSTALL.md) for prerequisites and installation, [ENGINE.md](ENGINE.md) for checkpoint requirements, and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the measured scope and operational limitations.
+This reference describes the native C++ application in the distribution that contains this reference. streamflow selects an input module, inference, and an output module through command arguments and an optional YAML configuration file. Each pipeline process handles one stream on one GPU. The native prefix includes LMS and NDI input/output, CDA-VSR and SPANv2. SRT input/output and SDI are not available in the standard distribution. See the [installation guide](INSTALL.md) for prerequisites and installation, [ENGINE.md](ENGINE.md) for checkpoint requirements, and [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) for the measured scope and operational limitations.
 
 streamflow is distributed for Linux x86_64 (Ubuntu 24.04 or later, including WSL2) as a deb and an archive, and for Windows x86_64 as a zip and an installer. Verify the selected package against the Release's `SHA256SUMS` as described in [INSTALL.md](INSTALL.md).
 
@@ -13,7 +13,7 @@ For CDA-VSR x2, verify the separate `cda-vsr-x2.tar.gz` against the same `SHA256
 | Windows installer | `bin\streamflow.exe` in the installation folder (by default `C:\Program Files\streamflow`), added to the system PATH | `share\streamflow\release.json` in the installation folder |
 | Windows zip | `bin\streamflow.exe` in the extracted `streamflow-<version>-windows_x86_64` folder | `share\streamflow\release.json` in the extracted folder |
 
-`version` in `release.json` is the version of the installed distribution; [ENGINE.md](ENGINE.md#included-component-versions) describes the other fields. In the commands below, replace `streamflow` with the absolute path to the executable when using the archive or the zip. No form requires a Python environment, uv, or a CUDA Toolkit installation to run. TensorRT and the NVIDIA driver are host prerequisites. A Windows host also requires the Microsoft Visual C++ Redistributable (x64).
+`version` in `release.json` is the version of the installed distribution; [ENGINE.md](ENGINE.md#included-component-versions) describes the other fields. In the commands below, replace `streamflow` with the absolute path to the executable when using the archive or the zip. Neither executable requires a Python environment, uv, or a CUDA Toolkit installation. The pipeline requires TensorRT and the NVIDIA driver. The control client runs independently of the GPU libraries. A Windows host also requires the Microsoft Visual C++ Redistributable (x64).
 
 ## Startup arguments
 
@@ -47,6 +47,7 @@ streamflow --input-type lms --input-option connection.id=abc-defg \
 | `--stage-trace-path PATH` | `diagnostics.stage_trace.path` | Write processing boundary timestamps to this file at shutdown. |
 | `--stage-trace-capacity N` | `diagnostics.stage_trace.capacity` | Positive recording capacity; default `9000`. See diagnostics below. |
 | `-h`, `--help` | — | Display usage and exit. |
+| `--version` | — | Print the distribution version and exit. |
 | `--settings-schema` | — | Print the settings catalog as JSON and exit. |
 
 Use dotted option keys such as `connection.channel`. Values follow the same YAML scalar types as the configuration file: `connection.channel=3` is an integer, `audio.enabled=true` is a boolean, and `"connection.password=''"` supplies an empty string. Shell quotes group an argument; retain YAML quotes inside it to force a string, for example `--output-option "source_name='true'"`. `--input-type=lms` and other `--option=value` spellings are also accepted. Unknown arguments are rejected.
@@ -55,11 +56,11 @@ For a dedicated boolean argument, omit the value for `true` or attach a YAML boo
 
 Arguments override the same settings in `--config`, regardless of the location of `--config` in the command. For repeated assignments to the same key, the last argument wins. Omitted settings use the defaults below. Every required setting must come from arguments or the file, including connection settings required by the selected module. All configuration settings can also be supplied through arguments. Copy [settings-example.yaml](settings-example.yaml) to `settings.yaml` for a complete preset, then run `streamflow --config settings.yaml`, or override part of it with `streamflow --config settings.yaml --output-width 1280 --output-height 720`.
 
-The configuration is read at startup. Stop and restart the application to apply edited settings. The Linux deb and archive also contain Windows batch files that assemble these arguments and start the Linux executable inside WSL2; see [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl).
+The application reads the configuration file at startup. Restart it to reload an edited file. For changes supported during a run, see [Controlling a running pipeline](#controlling-a-running-pipeline). The Linux deb and archive also contain Windows batch files that assemble these arguments and start the Linux executable inside WSL2; see [INSTALL.md](INSTALL.md#windows-batch-files-for-wsl).
 
 ## Settings catalog
 
-Use `streamflow --settings-schema` to obtain the settings catalog before starting a pipeline. To include definitions from selected components, pass their names as arguments:
+Use `streamflow --settings-schema` to obtain the machine-readable catalog of startup arguments and settings before starting a pipeline. To include definitions from selected components, pass their names as arguments:
 
 ```bash
 streamflow --input-type lms --output-type ndi --inference-type cda-vsr --settings-schema
@@ -68,6 +69,105 @@ streamflow --input-type lms --output-type ndi --inference-type cda-vsr --setting
 The command writes one JSON object to standard output and exits with code `0`, with no standard error output. The object is the same as the `result` of the IPC `settings.schema` method for those component names. With no names, it contains the native settings and core output definitions. A component without definitions or one that cannot be queried is identified in the catalog; the exit code remains `0`.
 
 Like `--help`, the query reads component names from arguments, ignores unrecognized arguments, and does not read `--config` or validate the pipeline configuration. It does not create component instances, initialize CUDA, connect to an SDK, or open a control endpoint. `--settings-schema` takes no value; `--settings-schema=x` is an argument error. If both `--help` and `--settings-schema` are present, the first action encountered takes precedence.
+
+## Controlling a running pipeline
+
+Use `streamflowctl` from a second terminal on the same OS, under the same user account as the running pipeline. The client is beside `streamflow` in each distribution. The deb also provides `/usr/bin/streamflowctl`. On Windows the executable is `streamflowctl.exe`. Use the Linux client inside WSL2 for a pipeline running there.
+
+Enable [local control](#control) when starting the pipeline. For example, with a working preset on Linux, run this in the first terminal.
+
+```bash
+streamflow --config settings.yaml --control-endpoint "$XDG_RUNTIME_DIR/streamflow/session-a.sock"
+```
+
+In the second terminal, give the client the same endpoint on every call.
+
+```bash
+endpoint="$XDG_RUNTIME_DIR/streamflow/session-a.sock"
+streamflowctl --control-endpoint "$endpoint" info
+streamflowctl --control-endpoint "$endpoint" status
+streamflowctl --control-endpoint "$endpoint" watch --resync
+```
+
+For a native Windows pipeline, use the local named pipe selected at startup. This example uses PowerShell.
+
+```powershell
+$endpoint = '\\.\pipe\streamflow-session-a'
+streamflowctl.exe --control-endpoint $endpoint status
+```
+
+Each call checks the server's protocol version, readiness and runtime ID. A successful `info` means the server accepts control requests. Use `status` to check the pipeline itself. The client prints one UTF-8 JSON-RPC response or notification per line on standard output. The initial connection check appears only for `info` or if the check fails. Diagnostics and operation keys go to standard error.
+
+### Commands
+
+Run `streamflowctl --help` for the argument list. Use `streamflowctl --control-endpoint ENDPOINT COMMAND [OPTIONS]` to send a request. The running pipeline decides which operations the selected modules and current state support.
+
+| Command and options | Action |
+|---|---|
+| `info` | Show the server version, runtime ID, capabilities and limits. |
+| `status` | Read the current state and effective settings once. |
+| `watch [--resync]` | Print the initial snapshot and subsequent changes. With `--resync`, request another snapshot immediately after subscribing. |
+| `settings [--input-type NAME] [--output-type NAME] [--inference-type NAME]` | Read the settings catalog, including definitions for the named modules. |
+| `exchange --settings JSON` | Request a change to the input, output or inference module and its settings. Check the catalog's `application` field. Items marked `restart` take effect at the next startup. |
+| `play`, `pause` | Start or pause playback. |
+| `step-forward`, `step-backward` | Step one picture in the requested direction. |
+| `seek --position N` | Request a source picture number. |
+| `range --first N --last N` | Set both ends of the playback range. |
+| `loop --repeat-count N` | Set the repeat count. |
+| `replace-input-media --media PATH`, `replace-output-media --media PATH` | Switch the media of the selected input or output. Both commands accept the optional arguments below. |
+| `stop` | Request that the pipeline stop. A successful response confirms the request. Check the process separately for completion. |
+| `result --key JSON` | Look up the latest result for the original operation key. |
+
+For either media command you can add `--options JSON`, `--position N`, `--first N --last N`, `--repeat-count N` or `--start-number N`. Supply both range endpoints together. Use decimal signed 64-bit integers for positions, range endpoints and the starting number, and an unsigned 64-bit integer for the repeat count. Use plain decimal digits without leading zeros or a plus sign. Zero, an empty string and an empty array are explicit values. Omit an option to leave it unspecified.
+
+Pass `--settings` and `--options` as a single JSON array of typed entries. Each entry has a string `key` and a `value` object with `type` and `value`. Use a JSON string for `string`, a boolean for `bool`, a number for `real`, and JSON `null` for `null`. For `int64` and `uint64`, quote the decimal number as a JSON string, for example `{"type":"uint64","value":"0"}`.
+
+```bash
+streamflowctl --control-endpoint "$endpoint" settings --output-type ndi
+streamflowctl --control-endpoint "$endpoint" exchange \
+  --settings '[{"key":"output.type","value":{"type":"string","value":"ndi"}},{"key":"output.source_name","value":{"type":"string","value":"monitor"}}]'
+```
+
+During `watch`, a `runtime.changed` notification with `kind` set to `resync_required` triggers a fresh snapshot on the same subscription, even without `--resync`. Press Ctrl+C once to unsubscribe and wait for `subscribed: false`. On Linux, SIGTERM also requests this shutdown. A second interrupt ends the wait. Ending the subscription leaves the pipeline running.
+
+### Operation keys and exit codes
+
+For a change or stop request, the client writes the complete key as one JSON line on standard error **before sending the request**. The key contains `runtime` and `operation`, each with `high` and `low` unsigned 64-bit decimal strings. The client prints the first response and exits. A later `result` call can show further progress, such as the difference between an applied seek and a picture sent to the output. Check `outcome`, `confirmed`, `required`, the reported positions and any diagnostic.
+
+For example, on a pipeline that supports seeking, save standard error to a fresh file. If the first line is a JSON key, use it unchanged for the lookup.
+
+```bash
+receipt=$(mktemp)
+streamflowctl --control-endpoint "$endpoint" seek --position 42 2>"$receipt"
+cat "$receipt"
+key=$(head -n 1 "$receipt")
+streamflowctl --control-endpoint "$endpoint" result --key "$key"
+```
+
+If the connection breaks, reconnect to the same endpoint and pass the original key, even if a different runtime has taken its place. Never replace the runtime ID in the key. An unknown result can mean that the operation ran and its record is no longer available. Sending the change again can perform it twice.
+
+On PowerShell 7.3 or later with `Windows` or `Standard` native argument passing, enclose literal JSON in single quotes. Replace the example key with your saved key.
+
+```powershell
+streamflowctl.exe --control-endpoint $endpoint result --key '{"runtime":{"high":"1","low":"2"},"operation":{"high":"3","low":"4"}}'
+```
+
+In cmd.exe, wrap the argument in double quotes and write each embedded double quote as `\"`. In Windows PowerShell 5.1 or PowerShell's `Legacy` mode, use the same example with `--%` immediately after `streamflowctl.exe` and keep the pipe name literal.
+
+```bat
+streamflowctl.exe --control-endpoint \\.\pipe\streamflow-session-a result --key "{\"runtime\":{\"high\":\"1\",\"low\":\"2\"},\"operation\":{\"high\":\"3\",\"low\":\"4\"}}"
+```
+
+| Client exit code | Meaning |
+|---|---|
+| `0` | Successful query, confirmed unsubscribe, or an operation reported as `found` and `succeeded`. |
+| `1` | JSON-RPC error, known refusal or failed operation. Inspect the response. |
+| `2` | Invalid arguments. |
+| `3` | Connection or communication failure, including an unconfirmed unsubscribe. |
+| `4` | Unknown result, including a lost reply to a change that may have reached the server. Look up the saved key. |
+| `5` | The operation was found and is pending. Check it later with `result`. |
+
+If the client detects a write failure on standard output, it returns `4` after sending a change or stop request and `3` for a query or subscription.
 
 ## Configuration file
 
@@ -123,6 +223,7 @@ For `type: lms`, put connection settings in the `connection` mapping. streamflow
 | `connection.password` | String | Required | LMS connection password. At most 8 ASCII characters; an empty value is allowed. Spaces and symbols are passed unchanged. |
 | `connection.channel` | Integer `1..255` | Required | LMS channel. The channels a connection ID may use are set by that ID's LMS contract, and video and audio can allow different numbers of channels. For a video channel above the allowance, the LMS service accepts the connection and then reports `Channel has exceeded the allowed number!`; no video is delivered. |
 | `fallback_frame_rate` | Positive fraction string | `"30000/1001"` | Fallback frame rate in frames/s when the HEVC VUI has no timing or its period is outside the eight values accepted by LMS input. |
+| `decode.codec` | String `hevc` or `av1` | `hevc` | Codec of the received video. Must match the sender. See [AV1 over LMS](#av1-over-lms). |
 | `decode.library` | String `nvdec` or `ffmpeg` | `nvdec` | Decoder library. `ffmpeg` decodes received access units in software on the receiving thread. The library stays fixed during a run. |
 | `decode_capacity_frames` | Integer `1..65535` | `30` | Depth of the blocking buffer that holds encoded access units before decoding. With `nvdec`, also sets the number of decoder surfaces; with `ffmpeg`, only sets the queue depth. |
 | `audio_trim_unit_samples` | Integer `0..48000` | `240` | Number of sample frames in one unit of audio trimmed by the receiving SDK, before multiplying by the channel count. `0` excludes the trimmed amount from the audio position. |
@@ -244,13 +345,13 @@ output:
 
 For `type: lms`, put `connection`, `video`, `encode`, `encoder`, and `conversion` settings in separate mappings. Put `width` and `height` directly under `output`.
 
-LMS uses NVENC with constant bitrate by default. For software HEVC encoding with FFmpeg, add both options to the command that selects LMS output.
+LMS uses HEVC with NVENC and constant bitrate by default. For software HEVC encoding with FFmpeg, add both options to the command that selects LMS output.
 
 ```sh
 --output-option encode.library=ffmpeg --output-option encoder.rate_control=abr
 ```
 
-FFmpeg requires `abr`, an IDR interval equal to the GOP length, and `encoder.max_bitrate_bps=0`. The software encoder currently accepts 8-bit video with width and height divisible by 8. The LMS module reports incompatible rate control or GOP settings during output creation, before sending the first frame. The encoder checks the video format when the output opens.
+For HEVC, FFmpeg requires `abr`, an IDR interval equal to the GOP length, and `encoder.max_bitrate_bps=0`. The software HEVC encoder currently accepts 8-bit video with width and height divisible by 8. The LMS module reports incompatible rate control or GOP settings during output creation, before sending the first frame. The encoder checks the video format when the output opens.
 
 LMS output always uses 0 for the acquisition timestamp passed to the SDK.
 
@@ -265,11 +366,12 @@ LMS output always uses 0 for the acquisition timestamp passed to the SDK.
 | `video.matrix` | String | `BT.709` | Output matrix. |
 | `video.siting` | String | `left` | Output chroma siting. |
 | `video.range` | String | `legal` | Output range. |
+| `encode.codec` | String `hevc` or `av1` | `hevc` | Codec of the sent video. The receiver must be set to the same codec. See [AV1 over LMS](#av1-over-lms). |
 | `encode.library` | String | `nvenc` | `nvenc` for hardware encoding or `ffmpeg` for software encoding. |
 | `encoder.bitrate_bps` | Integer | `10000000` | Target bitrate in bit/s. With `abr` this sets an average target without an upper bound. |
 | `encoder.gop_frames` | Integer | `30` | GOP length in frames. |
 | `encoder.idr_interval_frames` | Integer | Value of `gop_frames` | IDR period in frames. |
-| `encoder.rate_control` | String | `cbr` | NVENC accepts `cbr` and `vbr`. FFmpeg accepts only `abr` and requires an explicit selection. |
+| `encoder.rate_control` | String | `cbr` | NVENC accepts `cbr` and `vbr`. FFmpeg accepts only `abr` for HEVC, which requires an explicit selection, and only `cbr` for AV1. |
 | `encoder.max_bitrate_bps` | Integer | `0` | Use `0` for `cbr` and `abr`. For `vbr`, set a maximum in bit/s at least as high as `encoder.bitrate_bps`. |
 | `conversion.allow_colorspace` | Boolean | `true` | Allow colorspace conversion in the output module. |
 | `conversion.allow_gamma` | Boolean | `true` | Allow gamma conversion in the output module. |
@@ -298,6 +400,29 @@ output:
     enabled: false
 ```
 
+##### AV1 over LMS
+
+LMS carries AV1 only between two endpoints that both use version 0.65.0 or later of the LMS module, such as two streamflow processes of version 0.16.0 or later. LMS does not tell the receiver which codec was sent, so set both ends to `av1` and use the same frame rate at both ends.
+
+On the sending side, add this option to the command that selects LMS output:
+
+```sh
+--output-option encode.codec=av1
+```
+
+On the receiving side, add this option to the command that selects LMS input:
+
+```sh
+--input-option decode.codec=av1
+```
+
+- Sending with `encode.library=nvenc` needs a GPU with an AV1 encoder. `encode.library=ffmpeg` encodes AV1 on the CPU, accepts only `cbr`, and requires an IDR interval equal to the GOP length. It may not keep up with 1080p video; use NVENC when every image must be sent.
+- Receiving works with either decode library, `decode.library=nvdec` (the default) or `decode.library=ffmpeg`. AV1 input provides no motion vectors or residuals, so it cannot be paired with CDA-VSR. Use a model such as SPANv2.
+- After a gap in reception, no new image appears until the next key image. `encoder.idr_interval_frames` on the sender sets the longest wait.
+- Set `input.fallback_frame_rate` to the frame rate of the sender when it is not `30000/1001`.
+
+A combination that the library or the GPU cannot handle stops with the reason before the first image. streamflow does not switch to another codec or library.
+
 The LMS module rejects unknown keys at creation and reports the offending key. Examples include `encoded_depth`, `id`, `bitrate_bps`, `video_range`, `work_queue_depth`, `encoder.vbv_buffer_bits`, `encoder.latency_profile`, and `buffering.work_queue_depth`.
 
 #### SRT output
@@ -309,6 +434,23 @@ SRT output is not supported by this version of streamflow. Selecting `output.typ
 The standard components are included in the native prefix. Additional components must be supplied as compatible native distributions placed in the same prefix layout; Python extras and wheels do not add modules to this application. A missing module, a module that cannot be loaded, and an incompatible module ABI produce distinct startup diagnostics. Read the selected component name, the core's reason, and any distribution name or installation guidance in the error. Missing selected components stop startup before the first frame.
 
 streamflow checks the selected modules and the input/model combination during startup. A model that needs motion vectors and residuals requires an input that supplies them. Checkpoint or engine preparation errors stop startup with exit code `2`; the model may be prepared before reception when both input dimensions are supplied, or when the first frame arrives otherwise. Output checks that depend on the actual frame period happen when the output is opened for that frame. Correct the reported setting or component and start again.
+
+#### Damaged video files
+
+Reading video files requires the separately installed `pixtreme-transport-video` module. From version 0.25.0 of the module, the run stops with an error by default when the module detects a damaged video packet in the file. Earlier versions with the default `nvdec` decoder could read past the damage without reporting it. To continue to the end of the file instead, use version 0.25.0 or later and set:
+
+```text
+--input-option decode.allow_corrupted=true
+```
+
+In the configuration file, set `input.decode.allow_corrupted: true`.
+
+When this setting is on:
+
+- Images that may be affected by the damage are still processed and sent. The `corrupted` count in `progress` and `summary` shows how many such images were passed to inference. A count of 0 does not prove that the file is undamaged, because some losses cannot be detected.
+- Images that cannot be recovered are left out together with their audio, so the output can be shorter than the original. Moving to the number of a missing image, or using it as the first or last image of the playback range, fails.
+- Audio that cannot be recovered is left out until the module finds audio with a known time. If timestamps are missing or wrong, audio and video can be out of sync after the damage.
+- Errors that decoding cannot continue from still stop the run. A file that yields no images also fails. With the `nvdec` decoder, if the rest of the file cannot be decoded after the damage, the run can end normally after the last image that could be read.
 
 ### `diagnostics.stage_trace`
 
@@ -353,6 +495,7 @@ streamflow emits progress approximately every 0.05 seconds, including when no in
 | `post_dropped` | Both | Total post buffer drops from overflow and expired selection times, summed across buffers replaced after period or output changes. |
 | `post_expired` | Both | Subset of `post_dropped` discarded because their selection times expired. The discarded images and their audio are not sent. |
 | `dropped` | Both | Sum of `pre_dropped` and `post_dropped`. |
+| `corrupted` | Both | Number of frames passed to inference with `corrupted` set to true. These frames may be affected by missing or damaged input data. A false or absent flag does not guarantee a correct image. Inputs that omit the flag leave the cumulative count unchanged. |
 | `faulty_reference` | Both | Number of frames passed to inference with the missing-reference flag set to true. Explicit false and an absent flag are excluded. |
 | `faulty_reference_unobserved` | Both | Number of frames passed to inference without an observed missing-reference flag. An absent flag is unknown, rather than a false observation. |
 | `faulty_reference_processed` | Both | Number of frames with the missing-reference flag set to true that completed inference, conversion, and the wait for GPU completion, and were accepted by the post buffer. Excludes inference failures and post buffer acceptance failures. |
@@ -406,7 +549,9 @@ The following example shows records where the core supplies colors because no co
 
 ## Shutdown and exit codes
 
-To stop, press Ctrl+C (SIGINT) once or send SIGTERM to the process once. streamflow asks the input module to stop, waits for accepted inference and GPU work to finish, lets the output module finish processing the remaining post buffer contents, closes both modules, and finally emits `summary`.
+These exit codes apply to the pipeline process. See [operation keys and exit codes](#operation-keys-and-exit-codes) for the client.
+
+To stop, press Ctrl+C once in the pipeline terminal, send SIGTERM on Linux, or use `streamflowctl --control-endpoint ENDPOINT stop` when local control is enabled. streamflow asks the input module to stop, waits for accepted inference and GPU work to finish, lets the output module finish processing the remaining post buffer contents, closes both modules, and finally emits `summary`.
 
 A second or subsequent SIGINT or SIGTERM requests that streamflow abort outstanding waits for inference opening and execution, and input and output opening, join, and close. If waits are aborted, streamflow emits `stop.aborted` and `summary` and exits with code `1`. If no waits are aborted, normal shutdown behavior applies.
 
