@@ -168,7 +168,7 @@ streamflow \
 
 `--output-audio-enabled` は出力の音声を有効にし、省略すると音声を送りません。CLI の `--inference-weights` に相対パスを書く場合は、実行したディレクトリが基点です。初回は GPU を使って不足する TensorRT engine を準備するため時間がかかります。ほかの作業が GPU を使っていない時に起動してください。混んでいる GPU で準備した engine は遅くなることがあり、保存されて使われ続けます ([ENGINE.md](ENGINE.md#engine-preparation-and-cache))。
 
-出力 module は送信の直前に音声を確定します。待ちの上限を省略すると、streamflow は出力を開く時の frame 周期一つ分を ms で渡します (30000/1001 fps なら約 33.367 ms)。入力の周期が変わり出力を開き直す時は、新しい周期に合わせます。変更する場合は `--output-option audio.max_wait_ms=12.5` のように ms で指定します。0 は待たずに送り、届いていない音声を無音で埋めます。NDI と LMS の出力では、出口が各画を、入力 module がその画を受け取った時刻から D = N × 一周期の後に選んで送ります。遅延の枚数 N の既定は 2、post buffer の保管の枚数 M の既定は N に 3 を足した値です。詳しい設定は [USAGE.md](USAGE.md#output) を参照してください。
+出力 module は送信の直前に音声を確定します。待ちの上限を省略すると、streamflow は出力を開く時の frame 周期一つ分を ms で渡します (30000/1001 fps なら約 33.367 ms)。入力の周期が変わり出力を開き直す時は、新しい周期に合わせます。上限の前でも、次の画を選ぶまでに送り終える時間が要る所で待ちを終え、届いていない音声を無音で埋めます。変更する場合は `--output-option audio.max_wait_ms=12.5` のように ms で指定します。0 は待たずに送り、届いていない音声を無音で埋めます。NDI と LMS の出力では、出口が各画を、入力 module がその画を受け取った時刻から D = N × 一周期の後に選んで送ります。遅延の枚数 N の既定は 2、post buffer の保管の枚数 M の既定は N に 3 を足した値です。詳しい設定は [USAGE.md](USAGE.md#output) を参照してください。
 
 ## 5. YAML の設定ファイルで起動する
 
@@ -365,7 +365,9 @@ installer はその PC の全 user に導入し、管理者の権限を求めま
 
 管理者の権限を持たない user は zip を使ってください。zip 自体の展開には管理者の権限は要りません。受信を許す firewall の規則は、管理者に追加を依頼してください。
 
-installer に code signing は行っていません。SmartScreen などが発行元を確認できないと表示する場合があります。受け取った配布元と checksum を確認して操作してください。
+installer、uninstaller と streamflow の実行ファイルに code signing は行っていません。SmartScreen が発行元を確認できないと表示する場合があります。受け取った配布元と checksum を確認して操作してください。
+
+Smart App Control が有効な Windows 11 では、installer の起動が止められ、導入できません。zip から取り出した実行ファイルと DLL も止められる見込みです。Smart App Control には、アプリごとに許可する設定がありません。導入の前に、Windows Security の「アプリとブラウザー コントロール」にある「スマート アプリ コントロールの設定」で状態を確認してください。「評価」の場合も、操作をしなくても後から有効になることがあります。有効な PC で使うには、Smart App Control をオフにする必要があります。オフにすると PC 全体でこの保護が働かなくなるので、PC の管理者が判断してください。オフにできない PC では、Windows 版を使えません。
 
 TensorRT の DLL が PATH から見つからない場合、installer は入手先を表示して導入を止めます。host の準備を済ませ、新しいターミナルまたは Explorer から再実行してください。
 
